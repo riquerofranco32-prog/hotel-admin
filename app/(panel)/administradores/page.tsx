@@ -652,7 +652,7 @@ function HousekeepingMonitor() {
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]">
-      <Card icon={Sparkles} title="Mucamas activas" count={mucamas.length}>
+      <Card icon={Sparkles} title="Mucamas activas" count={mucamas.length} className="min-w-0">
         {byMucama.length === 0 ? (
           <EmptyState icon={Sparkles}>No hay mucamas activas cargadas en el sistema.</EmptyState>
         ) : (
@@ -709,6 +709,7 @@ function HousekeepingMonitor() {
         <Card
           icon={Sparkles}
           title={`Actividad de ${selected.staff.name}`}
+          className="min-w-0"
           actions={
             <Badge
               className={
@@ -742,23 +743,23 @@ function HousekeepingMonitor() {
                         key={task.id}
                         className="rounded-xl border-2 border-blue-300 bg-blue-50/70 p-4 shadow-card"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <span className="num rounded-lg bg-blue-600 px-3 py-1 text-[20px] leading-none text-white tabular-nums">
+                        <div className="flex flex-col items-start justify-between gap-2.5 sm:flex-row sm:items-center">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span className="num shrink-0 rounded-lg bg-blue-600 px-3 py-1 text-[18px] leading-none text-white tabular-nums sm:text-[20px]">
                               Hab. {room?.number ?? "?"}
                             </span>
-                            <div>
-                              <div className="text-[16px] font-semibold text-fg">
+                            <div className="min-w-0">
+                              <div className="break-words text-[15px] font-semibold text-fg sm:text-[16px]">
                                 <TaskIcon type={task.type} className="text-blue-700" />{" "}
                                 {TASK_TYPE_LABEL[task.type]} — {task.title}
                               </div>
-                              <div className="text-[13.5px] text-gray-700">
+                              <div className="text-[13px] text-gray-700 sm:text-[13.5px]">
                                 Iniciada {task.startedAt ? fmtTimeAgo(task.startedAt) : "recién"}
                                 {task.startedAt ? ` (${fmtDateTime(task.startedAt)})` : ""}
                               </div>
                             </div>
                           </div>
-                          <Badge className="bg-blue-600 text-white">{TASK_STATUS_LABEL[task.status]}</Badge>
+                          <Badge className="shrink-0 bg-blue-600 text-white">{TASK_STATUS_LABEL[task.status]}</Badge>
                         </div>
                         {task.checklist.length > 0 && (
                           <div className="mt-3 text-[13.5px] text-gray-700">
@@ -1047,7 +1048,7 @@ function Rooms() {
         icon={Palette}
         title="Colores por categoría en Inicio (sin rojo)"
       >
-        <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 p-4 min-[420px]:grid-cols-2 sm:p-5 lg:grid-cols-5">
           {ROOM_TYPES.map((rt) => {
             const currentColor = settings.roomTypeColors?.[rt] || DEFAULT_ROOM_TYPE_COLORS[rt];
             return (

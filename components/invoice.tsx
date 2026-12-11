@@ -75,21 +75,23 @@ export function InvoiceModal({
       onClose={onClose}
       title={`Comprobante N° ${String(invoice.number).padStart(6, "0")}`}
       footer={
-        <>
-          <Button onClick={onClose}>Cerrar</Button>
-          <Button variant="success" onClick={shareWhatsApp}>
+        <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button className="min-h-[44px] w-full sm:min-h-0 sm:w-auto" onClick={onClose}>
+            Cerrar
+          </Button>
+          <Button variant="success" className="min-h-[44px] w-full sm:min-h-0 sm:w-auto" onClick={shareWhatsApp}>
             <MessageCircle size={15} aria-hidden /> Enviar por WhatsApp
           </Button>
-          <Button variant="primary" onClick={() => window.print()}>
+          <Button variant="primary" className="min-h-[44px] w-full sm:min-h-0 sm:w-auto" onClick={() => window.print()}>
             <Printer size={15} aria-hidden /> Imprimir o guardar en PDF
           </Button>
-        </>
+        </div>
       }
     >
-      <div className="rounded-md bg-white p-5 shadow-[0_10px_30px_rgba(0,0,0,0.18)] ring-1 ring-gray-200 sm:p-8">
+      <div className="rounded-md bg-white p-4 shadow-[0_10px_30px_rgba(0,0,0,0.18)] ring-1 ring-gray-200 sm:p-8">
         <div className="no-print flex h-0 justify-end" aria-hidden>
           <span
-            className="-mr-5 -mt-5 block h-8 w-8 shrink-0 sm:-mr-8 sm:-mt-8"
+            className="-mr-4 -mt-4 block h-8 w-8 shrink-0 sm:-mr-8 sm:-mt-8"
             style={{
               background: "linear-gradient(225deg, rgb(var(--panel)) 50%, rgb(var(--gray-300)) 50%)",
               boxShadow: "-2px 2px 4px rgba(0,0,0,0.15)",
@@ -97,28 +99,28 @@ export function InvoiceModal({
           />
         </div>
         {isPaid && (
-          <div className="no-print pointer-events-none flex h-0 justify-end pr-4 sm:pr-10">
-            <span className="num relative z-10 mt-24 -rotate-12 rounded-md border-4 border-green-600 px-4 py-1 text-[34px] uppercase leading-none tracking-wider text-green-700 opacity-80">
+          <div className="no-print pointer-events-none flex h-0 justify-end pr-2 sm:pr-10">
+            <span className="num relative z-10 mt-20 -rotate-12 rounded-md border-4 border-green-600 px-3 py-1 text-[26px] uppercase leading-none tracking-wider text-green-700 opacity-80 sm:mt-24 sm:px-4 sm:text-[34px]">
               Pagado
             </span>
           </div>
         )}
         {/* En impresión todo va con colores fijos (negro y grises neutros) para que salga bien sobre blanco aunque el panel esté en tema oscuro. */}
-        <div className="print-area text-[15px] leading-normal text-fg print:text-black">
-          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b-2 border-fg/80 pb-4 print:border-black">
+        <div className="print-area text-[14.5px] leading-normal text-fg print:text-black sm:text-[15px]">
+          <div className="flex flex-col gap-3 border-b-2 border-fg/80 pb-4 print:flex-row print:items-start print:justify-between print:border-black sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
-              <div className="break-words text-xl font-bold uppercase leading-tight tracking-[0.14em]">
+              <div className="break-words text-lg font-bold uppercase leading-tight tracking-[0.14em] sm:text-xl">
                 {settings?.hotelName ?? "Hotel Al Mare"}
               </div>
-              <div className="label-mono mt-1.5 text-[12.5px] text-gray-600 print:text-neutral-600">
+              <div className="label-mono mt-1.5 text-[12px] text-gray-600 print:text-neutral-600 sm:text-[12.5px]">
                 Comprobante de estadía
               </div>
             </div>
-            <div className="ml-auto text-right">
-              <div className="num text-[24px] leading-tight tabular-nums">
+            <div className="text-left print:ml-auto print:text-right sm:ml-auto sm:text-right">
+              <div className="num text-[22px] leading-tight tabular-nums sm:text-[24px]">
                 N° {String(invoice.number).padStart(6, "0")}
               </div>
-              <div className="text-[14px] tabular-nums text-gray-600 print:text-neutral-600">
+              <div className="text-[13.5px] tabular-nums text-gray-600 print:text-neutral-600 sm:text-[14px]">
                 {fmtDateTime(invoice.issuedAt)}
               </div>
               {invoice.voided && (
@@ -175,7 +177,7 @@ export function InvoiceModal({
           </div>
 
           {/* Sin discriminar IVA: se muestra únicamente Total, Abonado / Anticipo y Saldo pendiente */}
-          <div className="ml-auto mt-5 w-full max-w-[300px] space-y-2">
+          <div className="mt-5 w-full space-y-2 sm:ml-auto sm:max-w-[300px]">
             <div className="flex items-baseline justify-between gap-4 border-t-2 border-fg/80 pt-2 font-bold print:border-black">
               <span className="text-base">Total</span>
               <span className="num text-[24px] leading-none tabular-nums">{money(invoice.total, cur)}</span>

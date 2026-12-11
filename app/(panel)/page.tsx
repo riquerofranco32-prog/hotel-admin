@@ -687,7 +687,7 @@ export default function DashboardPage() {
           >
             <div className="sticky top-0 z-30 shrink-0 border-b-2 border-black bg-white">
               <div className="flex">
-              <div className="sticky left-0 z-20 flex w-[116px] shrink-0 items-center border-r-2 border-black bg-white px-2.5 text-[14px] font-semibold">
+              <div className="sticky left-0 z-20 flex w-[92px] shrink-0 items-center border-r-2 border-black bg-white px-2 text-[13px] font-semibold sm:w-[116px] sm:px-2.5 sm:text-[14px]">
                 Hab.
               </div>
               <div
@@ -728,7 +728,7 @@ export default function DashboardPage() {
               {totalRooms > 0 && (
                 <div className="flex border-t-2 border-black">
                   <div
-                    className="sticky left-0 z-20 flex w-[116px] shrink-0 items-center border-r-2 border-black bg-white px-2.5 text-[13.5px] font-medium text-gray-700"
+                    className="sticky left-0 z-20 flex w-[92px] shrink-0 items-center border-r-2 border-black bg-white px-2 text-[12.5px] font-medium text-gray-700 sm:w-[116px] sm:px-2.5 sm:text-[13.5px]"
                     title="Habitaciones libres cada día (todo el hotel)"
                   >
                     Libres
@@ -1018,7 +1018,7 @@ const RoomRow = memo(function RoomRow(p: {
         type="button"
         onClick={() => p.onOpenRoom(room.id)}
         title={`${room.number} · ${room.type} · Capacidad: ${room.capacity} ${room.capacity === 1 ? "persona" : "personas"} · ${ROOM_STATE_LABEL[p.state]}`}
-        className="sticky left-0 z-20 flex w-[116px] shrink-0 items-center justify-between gap-1 border-r-2 border-black px-2 text-left text-[13.5px] font-semibold transition-colors duration-150 hover:brightness-95 motion-reduce:transition-none"
+        className="sticky left-0 z-20 flex w-[92px] shrink-0 items-center justify-between gap-1 border-r-2 border-black px-1.5 text-left text-[12.5px] font-semibold transition-colors duration-150 hover:brightness-95 motion-reduce:transition-none sm:w-[116px] sm:px-2 sm:text-[13.5px]"
         style={{
           background: `linear-gradient(${rowColor}24, ${rowColor}24), #ffffff`,
           borderLeft: `4px solid ${rowColor}`,
@@ -1425,7 +1425,7 @@ function RoomDetailDrawer({
           </div>
         </div>
 
-        <dl className="grid grid-cols-2 gap-2.5 text-[14.5px]">
+        <dl className="grid grid-cols-1 gap-2.5 text-[14.5px] min-[380px]:grid-cols-2">
           <div className="rounded-lg border border-gray-200/80 bg-panel-2/60 px-3 py-2.5">
             <dt className="label-mono flex items-center gap-1.5 text-[12px] text-gray-600">
               <BedDouble size={14} aria-hidden /> Categoría
@@ -1463,15 +1463,15 @@ function RoomDetailDrawer({
           </p>
         )}
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row">
           {can("editar_reservas") && !room.outOfService && (
-            <Button variant="primary" className="flex-1" onClick={() => onNewRes(room)}>
+            <Button variant="primary" className="min-h-[44px] w-full sm:min-h-0 sm:flex-1" onClick={() => onNewRes(room)}>
               <Plus size={16} /> Nueva reserva
             </Button>
           )}
           {can("mantenimiento") && (
             <Link href={`/mantenimiento?hab=${room.id}`} className="contents">
-              <Button className="flex-1">
+              <Button className="min-h-[44px] w-full sm:min-h-0 sm:flex-1">
                 <Wrench size={15} /> Limpieza y arreglos
               </Button>
             </Link>

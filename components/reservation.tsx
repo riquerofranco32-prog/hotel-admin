@@ -497,7 +497,7 @@ export function ReservationForm({
             </Field>
             {!editing && (
               <Field label="Seña / anticipo recibido" hint={depositNum > 0 ? `Saldo pendiente: ${money(saldoEstimado)}` : "Opcional: dinero entregado al reservar"}>
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <Input
                     type="number"
                     min={0}
@@ -510,7 +510,7 @@ export function ReservationForm({
                     <Select
                       value={depositMethod}
                       onChange={(e) => setDepositMethod(e.target.value as PaymentMethod)}
-                      className="w-[140px] shrink-0"
+                      className="w-full sm:w-[148px] sm:shrink-0"
                       aria-label="Medio de pago de la seña"
                     >
                       {DEPOSIT_METHODS.map((m) => (
@@ -537,12 +537,12 @@ export function ReservationForm({
                 ))}
               </Select>
             </Field>
-            <div className="hero-card flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl px-4 py-3.5 text-[15px] sm:col-span-2">
-              <span className="label-mono text-[12.5px] font-medium">
+            <div className="hero-card flex flex-col items-start justify-between gap-2 rounded-xl px-4 py-3.5 text-[15px] sm:col-span-2 sm:flex-row sm:items-center sm:gap-3">
+              <span className="label-mono text-[12px] font-medium leading-snug sm:text-[12.5px]">
                 {n} noche{n === 1 ? "" : "s"} ({checkInTime} h → {checkOutTime} h) · Total de la estadía
                 {!editing && depositNum > 0 && ` · Anticipo ${money(depositNum)} · Saldo ${money(saldoEstimado)}`}
               </span>
-              <b className="num text-[28px] leading-none tabular-nums">
+              <b className="num shrink-0 text-[24px] leading-none tabular-nums sm:text-[28px]">
                 <CountUp value={totalEstadia} format={money} duration={400} />
               </b>
             </div>

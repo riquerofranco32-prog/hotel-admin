@@ -702,7 +702,7 @@ function RoomCard({
               <Button
                 size="sm"
                 variant="primary"
-                className="w-full"
+                className="min-h-[44px] w-full sm:min-h-[36px]"
                 onClick={() => {
                   actions.setTaskStatus(r.hk!, "en_progreso");
                   toast(`Iniciaste ${info?.etiqueta ?? "la tarea"} en Hab. ${r.room.number}`);

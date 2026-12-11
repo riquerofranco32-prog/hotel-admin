@@ -270,7 +270,7 @@ function Facturacion() {
               <div className="flex items-center gap-2 text-[15px] font-medium opacity-90">
                 <Wallet size={18} aria-hidden /> Tus cobros de hoy ({fmtDate(t)})
               </div>
-              <div className="num min-w-0 text-[40px] leading-none tabular-nums sm:text-[52px]">
+              <div className="num min-w-0 text-[34px] leading-none tabular-nums sm:text-[52px]">
                 <CountUp value={todayTotal} format={(n) => money(n, cur)} />
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] opacity-90">
