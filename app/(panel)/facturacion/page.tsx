@@ -3,6 +3,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Banknote, BedDouble, CheckCircle2, CreditCard, FileText, HandCoins, Landmark, Plus, Printer, Receipt, Search, ShoppingBag, Smartphone, Trash2, Users, Wallet } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
+import { InvoiceModal } from "@/components/invoice";
 import { CountUp, Ring, Sparkline } from "@/components/viz";
 import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Table, Tabs, toast } from "@/components/ui";
 import { fmtDate, fmtDateTime, today } from "@/lib/dates";
@@ -149,7 +150,7 @@ export default function Page() {
 }
 
 function Facturacion() {
-  const { data, idx, actions, staffName } = useApp();
+  const { data, idx, actions, staffName, me } = useApp();
   const params = useSearchParams();
   const [tab, setTab] = useState<"folios" | "facturas" | "resumen">("folios");
   const [filter, setFilter] = useState<"saldo" | "casa" | "todas">("saldo");
@@ -159,6 +160,12 @@ function Facturacion() {
   const t = today();
   const settings = data.settings[0];
   const cur = settings?.currency ?? "$";
+  const canSeeMonthly = me?.role === "admin" || me?.role === "gerente";
+  const isRecepcion = me?.role === "recepcion";
+
+  useEffect(() => {
+    if (!canSeeMonthly && tab === "resumen") setTab("folios");
+  }, [canSeeMonthly, tab]);
 
   useEffect(() => {
     if (params.get("r")) {
@@ -181,60 +188,110 @@ function Facturacion() {
   );
 
   const monthKey = t.slice(0, 7);
-  const payMonth = data.payments.filter((p) => p.date.slice(0, 7) === monthKey);
-  const payToday = data.payments.filter((p) => p.date === t);
+  const payMonth = canSeeMonthly ? data.payments.filter((p) => p.date.slice(0, 7) === monthKey) : [];
+  const payToday = data.payments.filter((p) => p.date === t && (!isRecepcion || p.createdBy === me?.id));
   const monthTotal = payMonth.reduce((s, p) => s + p.amount, 0);
   const todayTotal = payToday.reduce((s, p) => s + p.amount, 0);
-  const invoiceCount = data.invoices.filter((i) => !i.voided).length;
+  const myTodayByMethod = METHODS.map((m) => ({
+    m,
+    total: payToday.filter((p) => p.method === m).reduce((s, p) => s + p.amount, 0),
+  })).filter((x) => x.total > 0);
+  const visibleInvoices = isRecepcion
+    ? data.invoices.filter((i) => i.issuedBy === me?.id && i.issuedAt.slice(0, 10) === t)
+    : data.invoices;
+  const invoiceCount = visibleInvoices.filter((i) => !i.voided).length;
   const monthSeries = useMemo(() => {
+    if (!canSeeMonthly) return [];
     const byDay = new Map<string, number>();
     for (const p of data.payments) if (p.date.slice(0, 7) === monthKey) byDay.set(p.date, (byDay.get(p.date) ?? 0) + p.amount);
     return [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).map((x) => x[1]);
-  }, [data.payments, monthKey]);
-  const pendingTotal = data.reservations
-    .filter((r) => r.status === "checkin" || r.status === "checkout")
-    .reduce((s, r) => s + Math.max(0, folio(r, idx).balance), 0);
+  }, [data.payments, monthKey, canSeeMonthly]);
+  const pendingTotal = canSeeMonthly
+    ? data.reservations
+        .filter((r) => r.status === "checkin" || r.status === "checkout")
+        .reduce((s, r) => s + Math.max(0, folio(r, idx).balance), 0)
+    : 0;
 
-  const soldTotal = data.reservations
-    .filter((r) => r.status === "checkin" || r.status === "checkout")
-    .reduce((s, r) => s + folio(r, idx).total, 0);
+  const soldTotal = canSeeMonthly
+    ? data.reservations
+        .filter((r) => r.status === "checkin" || r.status === "checkout")
+        .reduce((s, r) => s + folio(r, idx).total, 0)
+    : 0;
   const paidTotal = Math.max(0, soldTotal - pendingTotal);
 
   return (
     <div className="mx-auto max-w-[1400px] p-4 lg:p-6">
       <div className="aurora mb-6">
-        <PageHeader title={<>Cobros y <span className="serif-accent">facturas</span></>} subtitle="Acá ves cuánta plata debe cada huésped, anotás sus pagos y gastos, y hacés la factura." />
-        <div className="stagger grid grid-cols-1 gap-4 min-[560px]:grid-cols-2 lg:grid-cols-4">
-          <div className="hero-card flex flex-col justify-between gap-3 rounded-2xl p-5 lg:col-span-2">
-            <div className="flex items-center gap-2 text-[15px] font-medium opacity-90">
-              <Wallet size={18} aria-hidden /> Se cobró este mes
-            </div>
-            <div className="flex items-end justify-between gap-3">
-              <div className="num min-w-0 text-[40px] leading-none tabular-nums sm:text-[52px]">
-                <CountUp value={monthTotal} format={(n) => money(n, cur)} />
+        <PageHeader
+          title={<>Cobros y <span className="serif-accent">facturas</span></>}
+          subtitle={
+            isRecepcion
+              ? "Registrá cobros de huéspedes, emití comprobantes y consultá únicamente tus cobros del día."
+              : "Acá ves cuánta plata debe cada huésped, anotás sus pagos y gastos, y hacés la factura."
+          }
+        />
+        {canSeeMonthly ? (
+          <>
+            <div className="stagger grid grid-cols-1 gap-4 min-[560px]:grid-cols-2 lg:grid-cols-4">
+              <div className="hero-card flex flex-col justify-between gap-3 rounded-2xl p-5 lg:col-span-2">
+                <div className="flex items-center gap-2 text-[15px] font-medium opacity-90">
+                  <Wallet size={18} aria-hidden /> Se cobró este mes
+                </div>
+                <div className="flex items-end justify-between gap-3">
+                  <div className="num min-w-0 text-[40px] leading-none tabular-nums sm:text-[52px]">
+                    <CountUp value={monthTotal} format={(n) => money(n, cur)} />
+                  </div>
+                  {monthSeries.length > 1 && <div className="hidden shrink-0 rounded-xl bg-white/90 px-2 py-1.5 min-[400px]:block"><Sparkline data={monthSeries} width={130} height={44} /></div>}
+                </div>
+                <div className="text-[14px] opacity-90">
+                  Hoy entraron <b className="tabular-nums">{money(todayTotal, cur)}</b>
+                </div>
               </div>
-              {monthSeries.length > 1 && <div className="hidden shrink-0 rounded-xl bg-white/90 px-2 py-1.5 min-[400px]:block"><Sparkline data={monthSeries} width={130} height={44} /></div>}
+              <div className="rounded-2xl border border-gray-200/80 bg-panel p-5 shadow-card">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-red-700 ring-1 ring-inset ring-red-200"><HandCoins size={20} aria-hidden /></span>
+                <div className="label-mono mt-3 text-[12.5px] text-gray-600">Falta cobrar</div>
+                <div className="num mt-1.5 text-[30px] leading-none tabular-nums text-red-700"><CountUp value={pendingTotal} format={(n) => money(n, cur)} /></div>
+                <div className="mt-2 text-[14px] text-gray-600">de huéspedes que están o ya se fueron</div>
+              </div>
+              <div className="rounded-2xl border border-gray-200/80 bg-panel p-5 shadow-card">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent ring-1 ring-inset ring-accent/20"><FileText size={20} aria-hidden /></span>
+                <div className="label-mono mt-3 text-[12.5px] text-gray-600">Facturas hechas</div>
+                <div className="num mt-1.5 text-[30px] leading-none tabular-nums text-fg"><CountUp value={invoiceCount} /></div>
+                <div className="mt-2 text-[14px] text-gray-600">sin contar las anuladas</div>
+              </div>
             </div>
-            <div className="text-[14px] opacity-90">
-              Hoy entraron <b className="tabular-nums">{money(todayTotal, cur)}</b>
+            <Card className="mt-4" icon={Wallet} title="De todo lo vendido, cuánto ya se cobró">
+              <Funnel sold={soldTotal} paid={paidTotal} due={pendingTotal} cur={cur} />
+            </Card>
+          </>
+        ) : (
+          <div className="stagger grid grid-cols-1 gap-4 min-[560px]:grid-cols-2 lg:grid-cols-3">
+            <div className="hero-card flex flex-col justify-between gap-3 rounded-2xl p-5 lg:col-span-2">
+              <div className="flex items-center gap-2 text-[15px] font-medium opacity-90">
+                <Wallet size={18} aria-hidden /> Tus cobros de hoy ({fmtDate(t)})
+              </div>
+              <div className="num min-w-0 text-[40px] leading-none tabular-nums sm:text-[52px]">
+                <CountUp value={todayTotal} format={(n) => money(n, cur)} />
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] opacity-90">
+                <span>
+                  {payToday.length} {payToday.length === 1 ? "cobro registrado" : "cobros registrados"} por {me?.name}
+                </span>
+                {myTodayByMethod.map(({ m, total }) => (
+                  <span key={m} className="rounded-full bg-white/20 px-2.5 py-0.5 text-[13px] font-medium tabular-nums">
+                    {m}: {money(total, cur)}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-gray-200/80 bg-panel p-5 shadow-card">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent ring-1 ring-inset ring-accent/20"><FileText size={20} aria-hidden /></span>
+              <div className="label-mono mt-3 text-[12.5px] text-gray-600">Tus comprobantes de hoy</div>
+              <div className="num mt-1.5 text-[30px] leading-none tabular-nums text-fg"><CountUp value={invoiceCount} /></div>
+              <div className="mt-2 text-[14px] text-gray-600">emitidos por vos en el día</div>
             </div>
           </div>
-          <div className="rounded-2xl border border-gray-200/80 bg-panel p-5 shadow-card">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-red-700 ring-1 ring-inset ring-red-200"><HandCoins size={20} aria-hidden /></span>
-            <div className="label-mono mt-3 text-[12.5px] text-gray-600">Falta cobrar</div>
-            <div className="num mt-1.5 text-[30px] leading-none tabular-nums text-red-700"><CountUp value={pendingTotal} format={(n) => money(n, cur)} /></div>
-            <div className="mt-2 text-[14px] text-gray-600">de huéspedes que están o ya se fueron</div>
-          </div>
-          <div className="rounded-2xl border border-gray-200/80 bg-panel p-5 shadow-card">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent ring-1 ring-inset ring-accent/20"><FileText size={20} aria-hidden /></span>
-            <div className="label-mono mt-3 text-[12.5px] text-gray-600">Facturas hechas</div>
-            <div className="num mt-1.5 text-[30px] leading-none tabular-nums text-fg"><CountUp value={invoiceCount} /></div>
-            <div className="mt-2 text-[14px] text-gray-600">sin contar las anuladas</div>
-          </div>
-        </div>
-        <Card className="mt-4" icon={Wallet} title="De todo lo vendido, cuánto ya se cobró">
-          <Funnel sold={soldTotal} paid={paidTotal} due={pendingTotal} cur={cur} />
-        </Card>
+        )}
       </div>
       <div className="mb-5 max-w-full overflow-x-auto">
         <Tabs
@@ -242,8 +299,8 @@ function Facturacion() {
           onChange={setTab}
           items={[
             { value: "folios", label: "Cuentas de huéspedes" },
-            { value: "facturas", label: "Facturas hechas" },
-            { value: "resumen", label: "Resumen del mes" },
+            { value: "facturas", label: isRecepcion ? "Tus comprobantes de hoy" : "Facturas hechas" },
+            ...(canSeeMonthly ? [{ value: "resumen" as const, label: "Resumen del mes" }] : []),
           ]}
         />
       </div>
@@ -301,9 +358,9 @@ function Facturacion() {
 
       {tab === "facturas" && (
         <Card>
-          {data.invoices.length > 0 ? (
+          {visibleInvoices.length > 0 ? (
             <Table head={["N°", "Fecha", "Huésped", "Habitación", <span key="t" className="block text-right">Total</span>, "La hizo", ""]}>
-              {data.invoices
+              {visibleInvoices
                 .slice()
                 .sort((a, b) => b.number - a.number)
                 .map((inv) => (
@@ -344,7 +401,7 @@ function Facturacion() {
         </Card>
       )}
 
-      {tab === "resumen" && <Resumen />}
+      {tab === "resumen" && canSeeMonthly && <Resumen />}
 
       <InvoiceModal invoice={invoice} onClose={() => setInvoice(null)} />
     </div>
@@ -613,81 +670,5 @@ function Folio({ id, onInvoice }: { id: string; onInvoice: (i: Invoice) => void 
         )}
       </div>
     </Card>
-  );
-}
-
-function InvoiceModal({ invoice, onClose }: { invoice: Invoice | null; onClose: () => void }) {
-  const { data, idx, staffName } = useApp();
-  const settings = data.settings[0];
-  const cur = settings?.currency ?? "$";
-  if (!invoice) return null;
-  const invRes = data.reservations.find((x) => x.id === invoice.reservationId);
-  const isPaid = !invoice.voided && !!invRes && folio(invRes, idx).balance <= 0;
-  return (
-    <Modal
-      open
-      wide
-      onClose={onClose}
-      title={`Factura N° ${String(invoice.number).padStart(6, "0")}`}
-      footer={
-        <>
-          <Button onClick={onClose}>Cerrar</Button>
-          <Button variant="primary" onClick={() => window.print()}><Printer size={15} aria-hidden /> Imprimir o guardar en PDF</Button>
-        </>
-      }
-    >
-      <div className="rounded-md bg-white p-5 shadow-[0_10px_30px_rgba(0,0,0,0.18)] ring-1 ring-gray-200 sm:p-8">
-      <div className="no-print flex h-0 justify-end" aria-hidden>
-        <span className="-mr-5 -mt-5 block h-8 w-8 shrink-0 sm:-mr-8 sm:-mt-8" style={{ background: "linear-gradient(225deg, rgb(var(--panel)) 50%, rgb(var(--gray-300)) 50%)", boxShadow: "-2px 2px 4px rgba(0,0,0,0.15)" }} />
-      </div>
-      {isPaid && (
-        <div className="no-print pointer-events-none flex h-0 justify-end pr-4 sm:pr-10">
-          <span className="num relative z-10 mt-24 -rotate-12 rounded-md border-4 border-green-600 px-4 py-1 text-[34px] uppercase leading-none tracking-wider text-green-700 opacity-80">Pagado</span>
-        </div>
-      )}
-      {/* En impresión todo va con colores fijos (negro y grises neutros) para que salga bien sobre blanco aunque el panel esté en tema oscuro. */}
-      <div className="print-area text-[15px] leading-normal text-fg print:text-black">
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b-2 border-fg/80 pb-4 print:border-black">
-          <div className="min-w-0">
-            <div className="break-words text-xl font-bold uppercase leading-tight tracking-[0.14em]">{settings?.hotelName}</div>
-            <div className="label-mono mt-1.5 text-[12.5px] text-gray-600 print:text-neutral-600">Comprobante de estadía</div>
-          </div>
-          <div className="ml-auto text-right">
-            <div className="num text-[24px] leading-tight tabular-nums">N° {String(invoice.number).padStart(6, "0")}</div>
-            <div className="text-[14px] tabular-nums text-gray-600 print:text-neutral-600">{fmtDateTime(invoice.issuedAt)}</div>
-            {invoice.voided && <div className="mt-1.5 inline-block rounded border-2 border-red-600 px-2 py-0.5 text-[13px] font-bold tracking-widest text-red-600">ANULADA</div>}
-          </div>
-        </div>
-        <div className="my-5 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 print:border-neutral-300 print:bg-transparent">
-          Huésped: <b>{invoice.guestName}</b> · Habitación {invoice.roomNumber}
-        </div>
-        <div className="overflow-x-auto print:overflow-visible">
-        <table className="w-full border-collapse">
-          <thead>
-            <tr className="label-mono border-b border-gray-300 text-left text-[12.5px] text-gray-600 print:border-neutral-400 print:text-neutral-600">
-              <th className="py-2 pr-3 font-medium">Qué es</th><th className="whitespace-nowrap px-3 py-2 text-right font-medium">Cantidad</th><th className="whitespace-nowrap px-3 py-2 text-right font-medium">Precio c/u</th><th className="whitespace-nowrap py-2 pl-3 text-right font-medium">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoice.lines.map((l, i) => (
-              <tr key={i} className="border-b border-gray-200/70 align-top print:border-neutral-200">
-                <td className="py-2 pr-3">{l.description}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{l.qty}</td>
-                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(l.unit, cur)}</td>
-                <td className="whitespace-nowrap py-2 pl-3 text-right font-medium tabular-nums">{money(l.total, cur)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
-        <div className="ml-auto mt-5 w-full max-w-[280px] space-y-1.5">
-          <div className="flex justify-between gap-4 text-gray-700 print:text-neutral-700"><span>Subtotal</span><span className="tabular-nums">{money(invoice.subtotal, cur)}</span></div>
-          <div className="flex justify-between gap-4 text-gray-700 print:text-neutral-700"><span>IVA ({settings?.taxRate ?? 21}%)</span><span className="tabular-nums">{money(invoice.tax, cur)}</span></div>
-          <div className="flex items-baseline justify-between gap-4 border-t-2 border-fg/80 pt-2 font-bold print:border-black"><span className="text-base">Total</span><span className="num text-[24px] leading-none tabular-nums">{money(invoice.total, cur)}</span></div>
-        </div>
-        <p className="mt-8 border-t border-gray-200 pt-3 text-[13px] leading-relaxed text-gray-600 print:border-neutral-300 print:text-neutral-600">Hecha por {staffName(invoice.issuedBy)}. Este papel no vale como factura oficial (factura electrónica).</p>
-      </div>
-      </div>
-    </Modal>
   );
 }

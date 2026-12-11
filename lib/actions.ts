@@ -216,7 +216,7 @@ export function makeActions(db: Adapter, get: () => DataState, me: () => Staff |
 
     // ---------------- Plan diario de mucamas ----------------
     /** Asigna (o reasigna) la tarea diaria de housekeeping de cada habitación. Una por habitación y día. */
-    async planHousekeeping(items: { roomId: string; type: "servicio" | "fondo" | "repaso"; staffId?: string }[], date = today()) {
+    async planHousekeeping(items: { roomId: string; type: "servicio" | "fondo"; staffId?: string }[], date = today()) {
       const d = get();
       for (const it of items) {
         const id = `hk-${it.roomId}-${date}`;
@@ -331,7 +331,7 @@ export function makeActions(db: Adapter, get: () => DataState, me: () => Staff |
       await db.remove("payments", p.id);
       await log("Anuló pago", `payments/${p.id}`, `$${p.amount}`);
     },
-    async issueInvoice(r: Reservation): Promise<Invoice> {
+    async issueInvoice(r: Reservation, opts?: { initialPayment?: number }): Promise<Invoice> {
       const d = get();
       const settings = d.settings[0];
       const f = folio(r, d);
@@ -342,6 +342,8 @@ export function makeActions(db: Adapter, get: () => DataState, me: () => Staff |
       const total = f.total;
       const rate = (settings?.taxRate ?? 21) / 100;
       const subtotal = total / (1 + rate);
+      const paid = opts?.initialPayment !== undefined ? Math.max(f.paid, opts.initialPayment) : f.paid;
+      const balance = Math.max(0, total - paid);
       const number = settings?.invoiceSeq ?? 1;
       const inv: Invoice = {
         id: uid("inv"),
@@ -353,12 +355,14 @@ export function makeActions(db: Adapter, get: () => DataState, me: () => Staff |
         subtotal,
         tax: total - subtotal,
         total,
+        paid,
+        balance,
         issuedAt: nowISO(),
         issuedBy: by(),
       };
       await db.set("invoices", inv.id, inv);
       if (settings) await db.update("settings", "general", { invoiceSeq: number + 1 });
-      await log("Emitió factura", `invoices/${inv.id}`, `N° ${number} · ${r.guestName}`);
+      await log("Emitió comprobante", `invoices/${inv.id}`, `N° ${number} · ${r.guestName}`);
       return inv;
     },
     async voidInvoice(inv: Invoice) {
@@ -422,6 +426,16 @@ export function makeActions(db: Adapter, get: () => DataState, me: () => Staff |
     async saveStaff(s: Staff) {
       await db.set("staff", s.id, s);
       await log("Guardó usuario", `staff/${s.id}`, `${s.name} (${s.role})`);
+    },
+    async resetStaffPassword(s: Staff, opts: { newPassword?: string; viaEmail?: boolean }) {
+      const patch: Partial<Staff> = { passwordUpdatedAt: nowISO() };
+      if (opts.newPassword) patch.demoPassword = opts.newPassword;
+      await db.update("staff", s.id, patch);
+      await log(
+        opts.viaEmail ? "Envió restablecimiento de contraseña" : "Actualizó contraseña de usuario",
+        `staff/${s.id}`,
+        `${s.name} (${s.email})`,
+      );
     },
     async deleteStaff(s: Staff) {
       await db.remove("staff", s.id);

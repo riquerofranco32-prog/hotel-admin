@@ -88,7 +88,7 @@ export default function Page() {
 }
 
 function Reservas() {
-  const { data, idx, can } = useApp();
+  const { data, idx, can, me } = useApp();
   const params = useSearchParams();
   const [query, setQuery] = useState("");
   const q = useDeferredValue(query.toLowerCase());
@@ -105,6 +105,7 @@ function Reservas() {
   }>({ open: false });
   const [page, setPage] = useState(0);
   const showMoney = can("ver_montos");
+  const showAggregateMoney = showMoney && me?.role !== "recepcion";
   const canEdit = can("editar_reservas");
   const PAGE = 50;
   const [view, setView] = useState<View>("tabla");
@@ -223,7 +224,7 @@ function Reservas() {
         <div
           className={cls(
             "stagger mb-6 grid grid-cols-1 gap-3 min-[560px]:grid-cols-2 sm:gap-4",
-            showMoney ? "xl:grid-cols-4" : "xl:grid-cols-3",
+            showAggregateMoney ? "xl:grid-cols-4" : "xl:grid-cols-3",
           )}
         >
           <PulseChip
@@ -236,7 +237,7 @@ function Reservas() {
             label="Noches reservadas"
             value={totals.nights}
           />
-          {showMoney && (
+          {showAggregateMoney && (
             <PulseChip
               icon={Wallet}
               label="Total de esas reservas"
@@ -244,7 +245,7 @@ function Reservas() {
               format={money}
             />
           )}
-          {showMoney ? (
+          {showAggregateMoney ? (
             <PulseChip
               hero
               icon={Clock}

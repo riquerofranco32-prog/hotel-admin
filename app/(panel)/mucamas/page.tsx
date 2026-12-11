@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { BedDouble, BellRing, ChevronRight, DoorOpen, LayoutGrid, List, ListChecks, LogIn, Sparkles, User, Wand2 } from "lucide-react";
+import { BedDouble, BellRing, ChevronRight, DoorOpen, LayoutGrid, List, ListChecks, LogIn, Play, Sparkles, User, Wand2 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { TaskDrawer } from "@/components/tasks";
 import { Avatar, Badge, Button, Card, Empty, Modal, Select, toast } from "@/components/ui";
@@ -12,11 +12,10 @@ import { automationOf, cls, ROOM_STATE_DOT, ROOM_STATE_LABEL, TASK_TYPE_LABEL } 
 import type { Reservation, Room, Task } from "@/lib/types";
 import { ConfettiLayer, fireConfetti, TaskIcon, vibrate } from "@/components/TaskIcon";
 
-type HkType = "servicio" | "fondo" | "repaso";
+type HkType = "servicio" | "fondo";
 const TAREAS: { valor: HkType; etiqueta: string; ayuda: string }[] = [
-  { valor: "servicio", etiqueta: "Limpieza completa", ayuda: "Limpieza del día de una habitación con huéspedes" },
-  { valor: "fondo", etiqueta: "Limpieza a fondo", ayuda: "Limpieza profunda de toda la habitación" },
-  { valor: "repaso", etiqueta: "Repaso rápido", ayuda: "Una pasada rápida a una habitación libre" },
+  { valor: "servicio", etiqueta: "Servicio", ayuda: "Limpieza del día de una habitación con huéspedes" },
+  { valor: "fondo", etiqueta: "Fondo", ayuda: "Limpieza profunda de toda la habitación" },
 ];
 type HkRow = {
   room: Room;
@@ -170,7 +169,7 @@ export default function MucamasPage() {
     toast("Listo, se quitaron las tareas ✔");
     setSel([]);
   }
-  /** Plan automático: ocupadas → Servicio, libres listas → Repaso; reparte equitativamente entre las mucamas activas. */
+  /** Plan automático: ocupadas → Servicio; reparte equitativamente entre las mucamas activas. */
   async function planAutomatico() {
     if (!mucamas.length) return toast("No hay mucamas cargadas para repartir el trabajo", "error");
     const carga = new Map(mucamas.map((m) => [m.id, data.tasks.filter((x) => x.assignedTo === m.id && x.status !== "completada").length]));
@@ -179,14 +178,16 @@ export default function MucamasPage() {
       if (r.hk) continue;
       if (r.state === "mantenimiento" || r.state === "fuera_servicio") continue;
       if (r.otras.some((x) => x.trigger === "checkout")) continue; // ya tiene la limpieza de salida
-      const type: HkType | null = r.res ? "servicio" : r.state === "lista" && !r.arriving ? "repaso" : null;
+      const type: HkType | null = r.res ? "servicio" : r.state === "sucia" ? "fondo" : null;
       if (!type) continue;
       const m = [...carga.entries()].sort((a, b) => a[1] - b[1])[0][0];
       carga.set(m, (carga.get(m) ?? 0) + 1);
       items.push({ roomId: r.room.id, type, staffId: m });
     }
     if (!items.length) return toast("Todas las habitaciones ya tienen su tarea de hoy");
-    if (!confirm(`Se van a repartir ${items.length} habitaciones (${items.filter((i) => i.type === "servicio").length} limpiezas completas y ${items.filter((i) => i.type === "repaso").length} repasos rápidos) entre ${mucamas.length} mucamas.\n\n¿Seguimos?`)) return;
+    const nServ = items.filter((i) => i.type === "servicio").length;
+    const nFond = items.filter((i) => i.type === "fondo").length;
+    if (!confirm(`Se van a repartir ${items.length} habitaciones (${nServ} Servicio${nFond ? ` y ${nFond} Fondo` : ""}) entre ${mucamas.length} mucamas.\n\n¿Seguimos?`)) return;
     await actions.planHousekeeping(items);
     toast(`Listo, el trabajo de hoy quedó repartido: ${items.length} habitaciones ✔`);
   }
@@ -689,14 +690,37 @@ function RoomCard({
         )}
       </div>
 
+      <div className="mt-auto border-t border-gray-200/80">
+        {r.hk && !r.hecha && puedeTildar && (
+          <div className="flex items-center justify-between gap-2 border-b border-gray-200/70 bg-panel-2/60 px-4 py-2">
+            {r.hk.status === "en_progreso" ? (
+              <span className="inline-flex items-center gap-2 text-[14px] font-semibold text-blue-700">
+                <span className="pulse-dot h-2.5 w-2.5 rounded-full bg-blue-600" aria-hidden />
+                Trabajando en esta habitación
+              </span>
+            ) : (
+              <Button
+                size="sm"
+                variant="primary"
+                className="w-full"
+                onClick={() => {
+                  actions.setTaskStatus(r.hk!, "en_progreso");
+                  toast(`Iniciaste ${info?.etiqueta ?? "la tarea"} en Hab. ${r.room.number}`);
+                }}
+              >
+                <Play size={14} aria-hidden /> Empezar tarea
+              </Button>
+            )}
+          </div>
+        )}
       <label
         className={cls(
-          "mt-auto flex min-h-[64px] items-center gap-3 border-t py-2.5 pl-4 pr-2 transition-colors duration-200 motion-reduce:transition-none",
+          "flex min-h-[64px] items-center gap-3 py-2.5 pl-4 pr-2 transition-colors duration-200 motion-reduce:transition-none",
           r.hecha
-            ? "border-green-700 bg-green-700 text-[16px] font-semibold text-white"
+            ? "bg-green-700 text-[16px] font-semibold text-white"
             : puedeTildar
-              ? "border-accent/30 bg-accent/10 text-[17px] font-semibold text-gray-900 hover:bg-accent/15"
-              : "border-gray-200/80 bg-gray-50 text-[15px] text-gray-600",
+              ? "bg-accent/10 text-[17px] font-semibold text-gray-900 hover:bg-accent/15"
+              : "bg-gray-50 text-[15px] text-gray-600",
           puedeTildar ? "cursor-pointer" : "cursor-not-allowed",
         )}
       >
@@ -742,6 +766,7 @@ function RoomCard({
           </button>
         )}
       </label>
+      </div>
     </li>
   );
 }

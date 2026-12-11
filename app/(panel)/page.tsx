@@ -27,14 +27,19 @@ import {
   Rows3,
   SearchX,
   Sparkles,
+  User,
+  Users,
   Wrench,
 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { ReservationDrawer, ReservationForm } from "@/components/reservation";
+import { TaskIcon } from "@/components/TaskIcon";
 import {
   Avatar,
+  Badge,
   Button,
   Card,
+  Drawer,
   Input,
   Select,
   Stat,
@@ -44,6 +49,7 @@ import {
   addDays,
   daysInMonth,
   diffDays,
+  fmtDate,
   fmtShort,
   fmtTimeAgo,
   MONTHS,
@@ -54,13 +60,21 @@ import {
 } from "@/lib/dates";
 import {
   cls,
+  currentReservation,
+  DEFAULT_ROOM_TYPE_COLORS,
   folio,
   isActive,
   money,
   nights,
+  PRIORITY_CLASS,
+  RES_STATUS_BADGE,
   RES_STATUS_LABEL,
+  ROOM_STATE_CLASS,
   ROOM_STATE_DOT,
   ROOM_STATE_LABEL,
+  ROOM_TYPES,
+  roomColor,
+  TASK_STATUS_LABEL,
   VISUAL_CLASS,
   VISUAL_DOT,
   VISUAL_LABEL,
@@ -114,7 +128,7 @@ function hatchRange(
 }
 
 export default function DashboardPage() {
-  const { data, idx, can, actions } = useApp();
+  const { data, idx, me, can, actions } = useApp();
   const t = today();
   const now = parseISO(t);
   const [year, setYear] = useState(now.getFullYear());
@@ -127,12 +141,15 @@ export default function DashboardPage() {
   const [full, setFull] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [openRes, setOpenRes] = useState<string | null>(null);
+  const [openRoomId, setOpenRoomId] = useState<string | null>(null);
   const [form, setForm] = useState<{
     open: boolean;
     initial?: Partial<Reservation>;
   }>({ open: false });
   const canEdit = can("editar_reservas");
   const showMoney = can("ver_montos");
+  const isRecepcion = me?.role === "recepcion";
+  const settings = data.settings[0];
 
   const days = daysInMonth(year, month);
   const monthStart = toISO(new Date(year, month, 1));
@@ -242,7 +259,7 @@ export default function DashboardPage() {
       ? Math.round(((ocupadas + reservadas) / base) * 100)
       : 0;
     const cobradoHoy = data.payments.reduce(
-      (s, p) => (p.date === t ? s + p.amount : s),
+      (s, p) => (p.date === t && (!isRecepcion || p.createdBy === me?.id) ? s + p.amount : s),
       0,
     );
     const adr = ocupadas ? tarifas / ocupadas : 0;
@@ -261,7 +278,7 @@ export default function DashboardPage() {
       cobradoHoy,
       adr,
     };
-  }, [data.reservations, data.rooms.length, data.payments, idx.roomStates, t]);
+  }, [data.reservations, data.rooms.length, data.payments, idx.roomStates, t, isRecepcion, me?.id]);
 
   // Un solo selector de fecha: "Noviembre 2026"
   const viewIdx = year * 12 + month;
@@ -403,6 +420,7 @@ export default function DashboardPage() {
     [],
   );
   const onOpenRes = useCallback((id: string) => setOpenRes(id), []);
+  const onOpenRoom = useCallback((id: string) => setOpenRoomId(id), []);
 
   const rowH = density === "normal" ? 44 : 32;
   const gridCols = `repeat(${days}, minmax(38px, 1fr))`;
@@ -474,8 +492,8 @@ export default function DashboardPage() {
       el.scrollLeft = 0;
       return;
     }
-    const colW = (el.scrollWidth - 72) / days;
-    el.scrollLeft = Math.max(0, 72 + i * colW - el.clientWidth / 2);
+    const colW = (el.scrollWidth - 116) / days;
+    el.scrollLeft = Math.max(0, 116 + i * colW - el.clientWidth / 2);
   }, [dayList, t, days]);
 
   return (
@@ -626,7 +644,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Colores */}
-        <div className="no-scrollbar flex shrink-0 flex-nowrap items-center gap-x-3 overflow-x-auto whitespace-nowrap border-b border-gray-100 px-3 py-1 text-[11.5px] text-gray-700">
+        <div className="no-scrollbar flex shrink-0 flex-nowrap items-center gap-x-3 overflow-x-auto whitespace-nowrap border-b border-gray-200 px-3 py-1 text-[11.5px] text-gray-700">
           {(Object.keys(VISUAL_LABEL) as VisualStatus[]).map((v) => (
             <span key={v} className="flex items-center gap-1.5">
               <span className={cls("h-2.5 w-2.5 rounded-sm", VISUAL_DOT[v])} />{" "}
@@ -637,6 +655,20 @@ export default function DashboardPage() {
             <span className="hatch h-2.5 w-2.5 rounded-sm border border-purple-300" />{" "}
             En arreglo
           </span>
+          <span aria-hidden className="mx-1 h-3.5 w-px bg-gray-300" />
+          <span className="font-semibold text-gray-600">Categorías:</span>
+          {ROOM_TYPES.map((rt) => {
+            const c = settings?.roomTypeColors?.[rt] || DEFAULT_ROOM_TYPE_COLORS[rt];
+            return (
+              <span key={rt} className="flex items-center gap-1">
+                <span
+                  className="h-2.5 w-2.5 rounded-sm ring-1 ring-black/20"
+                  style={{ backgroundColor: c }}
+                />
+                {rt}
+              </span>
+            );
+          })}
         </div>
 
         <div
@@ -651,11 +683,11 @@ export default function DashboardPage() {
         >
           <div
             className="flex min-h-full flex-col"
-            style={{ minWidth: 72 + days * 40 }}
+            style={{ minWidth: 116 + days * 40 }}
           >
-            <div className="sticky top-0 z-20 shrink-0 border-b border-gray-200 bg-white">
+            <div className="sticky top-0 z-20 shrink-0 border-b-2 border-black bg-white">
               <div className="flex">
-              <div className="sticky left-0 z-10 flex w-[72px] shrink-0 items-center border-r border-gray-100 bg-white px-3 text-[14px] font-semibold">
+              <div className="sticky left-0 z-10 flex w-[116px] shrink-0 items-center border-r-2 border-black bg-white px-2.5 text-[14px] font-semibold">
                 Hab.
               </div>
               <div
@@ -669,7 +701,7 @@ export default function DashboardPage() {
                     <div
                       key={d}
                       className={cls(
-                        "flex flex-col items-center border-l border-gray-100 py-1.5",
+                        "flex flex-col items-center border-l-2 border-black py-1.5",
                         isToday
                           ? "bg-accent text-accent-fg"
                           : dt.getDay() === 0 || dt.getDay() === 6
@@ -694,9 +726,9 @@ export default function DashboardPage() {
               </div>
               </div>
               {totalRooms > 0 && (
-                <div className="flex border-t border-gray-100">
+                <div className="flex border-t-2 border-black">
                   <div
-                    className="sticky left-0 z-10 flex w-[72px] shrink-0 items-center border-r border-gray-100 bg-white px-3 text-[13.5px] font-medium text-gray-700"
+                    className="sticky left-0 z-10 flex w-[116px] shrink-0 items-center border-r-2 border-black bg-white px-2.5 text-[13.5px] font-medium text-gray-700"
                     title="Habitaciones libres cada día (todo el hotel)"
                   >
                     Libres
@@ -710,7 +742,7 @@ export default function DashboardPage() {
                         key={dayList[i]}
                         title={`${n} ${n === 1 ? "habitación libre" : "habitaciones libres"} de ${totalRooms}`}
                         className={cls(
-                          "flex items-center justify-center border-l border-gray-100 py-1 text-[14px] font-semibold tabular-nums",
+                          "flex items-center justify-center border-l-2 border-black py-1 text-[14px] font-semibold tabular-nums",
                           n === 0
                             ? "bg-red-50 text-red-700"
                             : n <= Math.ceil(totalRooms * 0.25)
@@ -769,6 +801,7 @@ export default function DashboardPage() {
                         <RoomRow
                           key={room.id}
                           room={room}
+                          rowColor={roomColor(room, settings)}
                           resList={monthResByRoom.get(room.id)}
                           state={idx.roomStates.get(room.id) ?? "lista"}
                           blockingDue={blockingByRoom.get(room.id)}
@@ -786,6 +819,7 @@ export default function DashboardPage() {
                             dropAt?.roomId === room.id ? dropAt.day : null
                           }
                           onOpen={onOpenRes}
+                          onOpenRoom={onOpenRoom}
                           onCellClick={onCellClick}
                           onDragStartRes={onDragStartRes}
                           onDragEnd={onDragEnd}
@@ -832,7 +866,7 @@ export default function DashboardPage() {
       <div
         className={cls(
           "grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4 md:grid-cols-3",
-          showMoney ? "xl:grid-cols-6" : "xl:grid-cols-4",
+          showMoney && !isRecepcion ? "xl:grid-cols-6" : showMoney ? "xl:grid-cols-5" : "xl:grid-cols-4",
         )}
       >
         <Stat
@@ -870,12 +904,13 @@ export default function DashboardPage() {
           <Stat
             icon={DollarSign}
             tone="green"
-            label="Cobrado hoy"
+            label={isRecepcion ? "Cobrado hoy (tus cobros)" : "Cobrado hoy"}
             value={money(stats.cobradoHoy)}
+            sub={isRecepcion ? "solo cobros registrados por vos hoy" : undefined}
             href="/facturacion"
           />
         )}
-        {showMoney && (
+        {showMoney && !isRecepcion && (
           <Stat
             icon={BedDouble}
             tone="purple"
@@ -894,6 +929,26 @@ export default function DashboardPage() {
       </div>
       </section>
 
+      <RoomDetailDrawer
+        roomId={openRoomId}
+        onClose={() => setOpenRoomId(null)}
+        onOpenRes={(rid) => {
+          setOpenRoomId(null);
+          setOpenRes(rid);
+        }}
+        onNewRes={(room) => {
+          setOpenRoomId(null);
+          setForm({
+            open: true,
+            initial: {
+              roomId: room.id,
+              checkIn: t,
+              checkOut: addDays(t, 1),
+              rate: room.rate,
+            },
+          });
+        }}
+      />
       <ReservationDrawer
         id={openRes}
         onClose={() => setOpenRes(null)}
@@ -914,6 +969,7 @@ export default function DashboardPage() {
 // ================== Fila de habitación (memorizada: sólo se re-renderiza si cambian sus datos) ==================
 const RoomRow = memo(function RoomRow(p: {
   room: Room;
+  rowColor: string;
   resList?: Reservation[];
   state: RoomState;
   blockingDue?: string;
@@ -929,13 +985,14 @@ const RoomRow = memo(function RoomRow(p: {
   dragging: string | null;
   dropDay: string | null;
   onOpen: (id: string) => void;
+  onOpenRoom: (id: string) => void;
   onCellClick: (room: Room, day: string) => void;
   onDragStartRes: (r: Reservation, dayIdx: number) => void;
   onDragEnd: () => void;
   onDragOverCell: (roomId: string, day: string) => void;
   onDrop: (roomId: string, day: string) => void;
 }) {
-  const { room, dayList, monthStart, t } = p;
+  const { room, rowColor, dayList, monthStart, t } = p;
   const days = dayList.length;
   const hatch = useMemo(
     () => hatchRange(room, p.blockingDue, t, monthStart, p.monthEnd, days),
@@ -953,18 +1010,37 @@ const RoomRow = memo(function RoomRow(p: {
   };
 
   return (
-    <div className="flex flex-1 border-b border-gray-100" style={{ minHeight: p.rowH }}>
-      <Link
-        href={`/mantenimiento?hab=${room.id}`}
-        title={`${room.type} · ${ROOM_STATE_LABEL[p.state]}`}
-        className="sticky left-0 z-10 flex w-[72px] shrink-0 items-center gap-1.5 border-r border-gray-100 bg-white px-3 text-[14px] font-semibold transition-colors duration-150 hover:bg-gray-50 motion-reduce:transition-none"
+    <div
+      className="flex flex-1 border-b-2 border-black"
+      style={{ minHeight: p.rowH, backgroundColor: `${rowColor}12` }}
+    >
+      <button
+        type="button"
+        onClick={() => p.onOpenRoom(room.id)}
+        title={`${room.number} · ${room.type} · Capacidad: ${room.capacity} ${room.capacity === 1 ? "persona" : "personas"} · ${ROOM_STATE_LABEL[p.state]}`}
+        className="sticky left-0 z-10 flex w-[116px] shrink-0 items-center justify-between gap-1 border-r-2 border-black px-2 text-left text-[13.5px] font-semibold transition-colors duration-150 hover:brightness-95 motion-reduce:transition-none"
+        style={{
+          backgroundColor: `${rowColor}22`,
+          borderLeft: `4px solid ${rowColor}`,
+        }}
       >
-        {room.number}
-        <span
-          className={cls("h-2.5 w-2.5 rounded-full", ROOM_STATE_DOT[p.state])}
-        />
-        {p.blockingDue && <Wrench size={11} className="text-purple-600" />}
-      </Link>
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="tabular-nums text-gray-900">{room.number}</span>
+          <span
+            className="inline-flex items-center gap-0.5 rounded bg-white/80 px-1 py-0.5 text-[11px] font-semibold tabular-nums text-gray-800 ring-1 ring-black/15"
+            aria-label={`Capacidad ${room.capacity} ${room.capacity === 1 ? "persona" : "personas"}`}
+          >
+            {room.capacity === 1 ? <User size={11} aria-hidden /> : <Users size={11} aria-hidden />}
+            {room.capacity}
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1">
+          <span
+            className={cls("h-2.5 w-2.5 rounded-full ring-1 ring-black/20", ROOM_STATE_DOT[p.state])}
+          />
+          {p.blockingDue && <Wrench size={11} className="text-purple-700" />}
+        </span>
+      </button>
       <div
         className={cls("relative flex-1", p.canEdit && "cursor-pointer")}
         onClick={(e) => {
@@ -992,12 +1068,12 @@ const RoomRow = memo(function RoomRow(p: {
                 key={d}
                 data-cell=""
                 className={cls(
-                  "border-l border-gray-100",
-                  p.canEdit && "hover:bg-blue-50",
+                  "border-l-2 border-black",
+                  p.canEdit && "hover:bg-blue-100/70",
                   d === t
-                    ? "bg-accent/10"
+                    ? "bg-accent/15"
                     : wd === 0 || wd === 6
-                      ? "bg-gray-100/60"
+                      ? "bg-black/[0.04]"
                       : "",
                   i >= hatch[0] && i < hatch[1] && "hatch",
                   p.dropDay === d && "!bg-amber-200",
@@ -1293,5 +1369,187 @@ function LiveFeed({ limit = 25 }: { limit?: number }) {
         )}
       </ul>
     </Card>
+  );
+}
+
+/** Detalle completo de una habitación al hacer clic sobre ella desde Inicio. */
+function RoomDetailDrawer({
+  roomId,
+  onClose,
+  onOpenRes,
+  onNewRes,
+}: {
+  roomId: string | null;
+  onClose: () => void;
+  onOpenRes: (id: string) => void;
+  onNewRes: (room: Room) => void;
+}) {
+  const { data, idx, can, staffName } = useApp();
+  const t = today();
+  const room = roomId ? idx.roomById.get(roomId) : undefined;
+  if (!room) return null;
+  const settings = data.settings[0];
+  const cur = settings?.currency ?? "$";
+  const state = idx.roomStates.get(room.id) ?? "lista";
+  const color = roomColor(room, settings);
+  const resList = idx.resByRoom.get(room.id) ?? [];
+  const activeRes = currentReservation(room.id, resList, t);
+  const upcoming = resList
+    .filter((r) => isActive(r) && r.id !== activeRes?.id && r.checkIn >= t && r.status !== "checkout")
+    .sort((a, b) => a.checkIn.localeCompare(b.checkIn))[0];
+  const tasks = data.tasks.filter((x) => x.roomId === room.id && x.status !== "completada");
+
+  return (
+    <Drawer open={!!roomId} onClose={onClose} title={`Habitación ${room.number}`}>
+      <div className="space-y-5">
+        <div
+          className="-mx-5 -mt-5 border-b border-gray-200/80 px-5 py-5"
+          style={{ backgroundColor: `${color}18`, borderTop: `4px solid ${color}` }}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2.5">
+                <span className="num text-[34px] leading-none tabular-nums text-fg">{room.number}</span>
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold text-white shadow-sm"
+                  style={{ backgroundColor: color }}
+                >
+                  {room.type}
+                </span>
+              </div>
+              <p className="mt-1.5 text-[14.5px] text-gray-700">
+                Piso {room.floor} · Capacidad: {room.capacity} {room.capacity === 1 ? "persona" : "personas"}
+              </p>
+            </div>
+            <Badge className={ROOM_STATE_CLASS[state]}>{ROOM_STATE_LABEL[state]}</Badge>
+          </div>
+        </div>
+
+        <dl className="grid grid-cols-2 gap-2.5 text-[14.5px]">
+          <div className="rounded-lg border border-gray-200/80 bg-panel-2/60 px-3 py-2.5">
+            <dt className="label-mono flex items-center gap-1.5 text-[12px] text-gray-600">
+              <BedDouble size={14} aria-hidden /> Categoría
+            </dt>
+            <dd className="mt-1 flex items-center gap-2 font-semibold text-fg">
+              <span className="h-3 w-3 rounded-sm ring-1 ring-black/20" style={{ backgroundColor: color }} />
+              {room.type}
+            </dd>
+          </div>
+          <div className="rounded-lg border border-gray-200/80 bg-panel-2/60 px-3 py-2.5">
+            <dt className="label-mono flex items-center gap-1.5 text-[12px] text-gray-600">
+              <Users size={14} aria-hidden /> Capacidad
+            </dt>
+            <dd className="mt-1 font-semibold tabular-nums text-fg">
+              {room.capacity} {room.capacity === 1 ? "huésped" : "huéspedes"}
+            </dd>
+          </div>
+          <div className="rounded-lg border border-gray-200/80 bg-panel-2/60 px-3 py-2.5">
+            <dt className="label-mono flex items-center gap-1.5 text-[12px] text-gray-600">
+              <DollarSign size={14} aria-hidden /> Tarifa por noche
+            </dt>
+            <dd className="mt-1 font-semibold tabular-nums text-fg">{money(room.rate, cur)}</dd>
+          </div>
+          <div className="rounded-lg border border-gray-200/80 bg-panel-2/60 px-3 py-2.5">
+            <dt className="label-mono text-[12px] text-gray-600">Disponibilidad</dt>
+            <dd className="mt-1 font-semibold text-fg">
+              {room.outOfService ? "Fuera de servicio" : "Habilitada"}
+            </dd>
+          </div>
+        </dl>
+
+        {room.notes && (
+          <p className="rounded-lg bg-amber-50 px-3.5 py-3 text-[14.5px] text-amber-900 ring-1 ring-inset ring-amber-200">
+            <b>Notas:</b> {room.notes}
+          </p>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          {can("editar_reservas") && !room.outOfService && (
+            <Button variant="primary" className="flex-1" onClick={() => onNewRes(room)}>
+              <Plus size={16} /> Nueva reserva
+            </Button>
+          )}
+          {can("mantenimiento") && (
+            <Link href={`/mantenimiento?hab=${room.id}`} className="contents">
+              <Button className="flex-1">
+                <Wrench size={15} /> Limpieza y arreglos
+              </Button>
+            </Link>
+          )}
+        </div>
+
+        <section>
+          <h4 className="label-mono mb-2 text-[12.5px] font-medium text-gray-600">Estadía actual</h4>
+          {activeRes ? (
+            <button
+              type="button"
+              onClick={() => onOpenRes(activeRes.id)}
+              className="flex w-full items-center justify-between gap-3 rounded-xl border border-gray-200/80 bg-panel p-3.5 text-left shadow-card transition hover:border-accent/50 hover:bg-accent/[0.04]"
+            >
+              <div className="min-w-0">
+                <div className="truncate text-[15px] font-semibold text-fg">{activeRes.guestName}</div>
+                <div className="mt-0.5 text-[13.5px] tabular-nums text-gray-600">
+                  {fmtDate(activeRes.checkIn)} → {fmtDate(activeRes.checkOut)} · {activeRes.pax}{" "}
+                  {activeRes.pax === 1 ? "persona" : "personas"}
+                </div>
+              </div>
+              <Badge className={RES_STATUS_BADGE[activeRes.status]}>
+                {RES_STATUS_LABEL[activeRes.status]}
+              </Badge>
+            </button>
+          ) : (
+            <p className="rounded-lg border border-dashed border-gray-300 px-3.5 py-3 text-[14px] text-gray-600">
+              Sin huésped alojado en este momento.
+            </p>
+          )}
+        </section>
+
+        {upcoming && (
+          <section>
+            <h4 className="label-mono mb-2 text-[12.5px] font-medium text-gray-600">Próxima reserva</h4>
+            <button
+              type="button"
+              onClick={() => onOpenRes(upcoming.id)}
+              className="flex w-full items-center justify-between gap-3 rounded-xl border border-gray-200/80 bg-panel p-3.5 text-left shadow-card transition hover:border-accent/50 hover:bg-accent/[0.04]"
+            >
+              <div className="min-w-0">
+                <div className="truncate text-[15px] font-semibold text-fg">{upcoming.guestName}</div>
+                <div className="mt-0.5 text-[13.5px] tabular-nums text-gray-600">
+                  Entra {fmtDate(upcoming.checkIn)} · Sale {fmtDate(upcoming.checkOut)}
+                </div>
+              </div>
+              <ChevronRight size={16} className="shrink-0 text-gray-400" />
+            </button>
+          </section>
+        )}
+
+        <section>
+          <h4 className="label-mono mb-2 text-[12.5px] font-medium text-gray-600">
+            Tareas abiertas ({tasks.length})
+          </h4>
+          {tasks.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-gray-300 px-3.5 py-3 text-[14px] text-gray-600">
+              No hay tareas pendientes para esta habitación.
+            </p>
+          ) : (
+            <ul className="divide-y divide-gray-200/70 overflow-hidden rounded-xl border border-gray-200/80 bg-panel shadow-card">
+              {tasks.map((task) => (
+                <li key={task.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[14.5px]">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">
+                      <TaskIcon type={task.type} /> {task.title}
+                    </span>
+                    <span className="block truncate text-[13px] text-gray-600">
+                      Asignada a {staffName(task.assignedTo)}
+                    </span>
+                  </span>
+                  <Badge className={PRIORITY_CLASS[task.priority]}>{TASK_STATUS_LABEL[task.status]}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </Drawer>
   );
 }

@@ -32,6 +32,8 @@ export interface Staff {
   active: boolean;
   createdAt: string;
   lastSeen?: string;
+  passwordUpdatedAt?: string;
+  demoPassword?: string;
 }
 
 export type RoomType = "Simple" | "Doble" | "Triple" | "Suite" | "Familiar";
@@ -43,6 +45,7 @@ export interface Room {
   type: RoomType;
   capacity: number;
   rate: number; // tarifa por noche
+  color?: string; // color personalizado opcional (sin rojo)
   notes?: string;
   outOfService?: boolean; // bloqueo manual
 }
@@ -76,11 +79,12 @@ export interface Reservation {
   roomId: string;
   guestId: string;
   guestName: string;
-  checkIn: string; // YYYY-MM-DD
-  checkOut: string; // YYYY-MM-DD (día de salida)
+  checkIn: string; // YYYY-MM-DD (ingreso 14:00 h)
+  checkOut: string; // YYYY-MM-DD (egreso 10:00 h)
   pax: number;
   status: ReservationStatus;
   rate: number; // tarifa por noche acordada
+  deposit?: number; // seña / anticipo ingresado al crear la reserva
   source: "Directo" | "Booking" | "Expedia" | "Airbnb" | "Teléfono" | "WhatsApp" | "Walk-in";
   notes?: string;
   createdAt: string;
@@ -195,6 +199,8 @@ export interface Invoice {
   subtotal: number;
   tax: number;
   total: number;
+  paid?: number; // importe ya abonado / anticipo al emitir
+  balance?: number; // saldo pendiente al emitir
   issuedAt: string;
   issuedBy: string;
   voided?: boolean;
@@ -293,6 +299,7 @@ export interface Settings {
   rules?: { preSalida: boolean; checkoutTasks: boolean; llegada: boolean; repasoDiario: boolean };
   automation?: Partial<AutomationConfig>;
   permissions?: Partial<Record<Role, Perm[]>>;
+  roomTypeColors?: Partial<Record<RoomType, string>>;
   invoiceSeq: number;
 }
 

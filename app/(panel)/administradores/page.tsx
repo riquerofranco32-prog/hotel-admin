@@ -1,5 +1,6 @@
 "use client";
 import { Fragment, useState } from "react";
+import { sendPasswordResetEmail } from "firebase/auth";
 import {
   AlertTriangle,
   BedDouble,
@@ -9,17 +10,22 @@ import {
   Database,
   FileText,
   History,
+  KeyRound,
+  Mail,
   Minus,
+  Palette,
   Pencil,
   Phone,
   Plus,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserCheck,
   Users as UsersIcon,
 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
+import { TaskIcon } from "@/components/TaskIcon";
 import { CountUp, Ring } from "@/components/viz";
 import {
   Avatar,
@@ -36,20 +42,27 @@ import {
   Tabs,
   toast,
 } from "@/components/ui";
-import { fmtDateTime, fmtTimeAgo, nowISO } from "@/lib/dates";
+import { fmtDateTime, fmtTimeAgo, nowISO, today } from "@/lib/dates";
+import { fb } from "@/lib/firebase";
 import {
   ALL_ROLES,
   cls,
   DEFAULT_PERMISSIONS,
+  DEFAULT_ROOM_TYPE_COLORS,
   money,
   PERM_CEILING,
   PERM_INFO,
   permsFor,
   ROLE_COLOR,
   ROLE_LABEL,
-  roomState,
+  ROOM_COLOR_OPTIONS,
   ROOM_STATE_CLASS,
   ROOM_STATE_LABEL,
+  ROOM_TYPES,
+  roomColor,
+  roomState,
+  TASK_STATUS_LABEL,
+  TASK_TYPE_LABEL,
   uid,
 } from "@/lib/logic";
 import { DEFAULT_SETTINGS } from "@/lib/seed";
@@ -94,7 +107,7 @@ function EmptyState({
 export default function AdminPage() {
   const { data } = useApp();
   const [tab, setTab] = useState<
-    "usuarios" | "permisos" | "habitaciones" | "config" | "auditoria" | "datos"
+    "usuarios" | "mucamas" | "permisos" | "habitaciones" | "config" | "auditoria" | "datos"
   >("usuarios");
   const activeStaff = data.staff.filter((s) => s.active).length;
   const onlineStaff = data.staff.filter(
@@ -154,6 +167,10 @@ export default function AdminPage() {
               label: <TabLabel icon={UsersIcon}>Personal</TabLabel>,
             },
             {
+              value: "mucamas",
+              label: <TabLabel icon={Sparkles}>Mucamas en curso</TabLabel>,
+            },
+            {
               value: "permisos",
               label: (
                 <TabLabel icon={ShieldCheck}>Qué puede ver cada cargo</TabLabel>
@@ -179,6 +196,7 @@ export default function AdminPage() {
         />
       </div>
       {tab === "usuarios" && <Users />}
+      {tab === "mucamas" && <HousekeepingMonitor />}
       {tab === "permisos" && <Permissions />}
       {tab === "habitaciones" && <Rooms />}
       {tab === "config" && <Config />}
@@ -189,9 +207,56 @@ export default function AdminPage() {
 }
 
 function Users() {
-  const { data, actions, mode, me } = useApp();
+  const { data, idx, actions, mode, me } = useApp();
   const [edit, setEdit] = useState<Partial<Staff> | null>(null);
+  const [pwdUser, setPwdUser] = useState<Staff | null>(null);
+  const [newPwd, setNewPwd] = useState("");
+  const [confirmPwd, setConfirmPwd] = useState("");
+  const [pwdBusy, setPwdBusy] = useState(false);
   const [roleFilter, setRoleFilter] = useState<Role | "">("");
+
+  async function savePassword() {
+    if (!pwdUser) return;
+    if (newPwd.length < 6) return toast("La contraseña debe tener al menos 6 caracteres", "error");
+    if (newPwd !== confirmPwd) return toast("Las contraseñas no coinciden", "error");
+    setPwdBusy(true);
+    try {
+      await actions.resetStaffPassword(pwdUser, { newPassword: newPwd });
+      toast(`Listo ✔ Contraseña actualizada para ${pwdUser.name}`);
+      setPwdUser(null);
+      setNewPwd("");
+      setConfirmPwd("");
+    } catch (e) {
+      toast("No se pudo actualizar la contraseña: " + (e as Error).message, "error");
+    } finally {
+      setPwdBusy(false);
+    }
+  }
+
+  async function sendResetEmail() {
+    if (!pwdUser) return;
+    setPwdBusy(true);
+    try {
+      if (mode === "firebase") {
+        await sendPasswordResetEmail(fb().auth, pwdUser.email);
+      }
+      await actions.resetStaffPassword(pwdUser, { viaEmail: true });
+      toast(`Listo ✔ Se envió el restablecimiento a ${pwdUser.email}`);
+      setPwdUser(null);
+    } catch (e) {
+      toast("No se pudo enviar el correo: " + (e as Error).message, "error");
+    } finally {
+      setPwdBusy(false);
+    }
+  }
+
+  const activeTaskByStaff = new Map<string, (typeof data.tasks)[number]>();
+  for (const t of data.tasks) {
+    if (t.status === "en_progreso") {
+      const who = t.startedBy || t.assignedTo;
+      if (who && !activeTaskByStaff.has(who)) activeTaskByStaff.set(who, t);
+    }
+  }
 
   async function save() {
     if (!edit?.name?.trim() || !edit.email?.trim())
@@ -330,15 +395,40 @@ function Users() {
                             <dt className="sr-only">Última vez que entró</dt>
                             <dd className={cls("min-w-0 truncate", online && "font-medium text-green-700")}>{online ? "Conectado ahora" : s.lastSeen ? `Entró ${fmtTimeAgo(s.lastSeen)}` : "Nunca entró"}</dd>
                           </div>
+                          {activeTaskByStaff.get(s.id) && (() => {
+                            const act = activeTaskByStaff.get(s.id)!;
+                            const rNum = idx.roomById.get(act.roomId)?.number ?? "?";
+                            return (
+                              <div className="mt-1 flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1.5 text-[13px] font-medium text-blue-800 ring-1 ring-inset ring-blue-200">
+                                <span className="pulse-dot h-2 w-2 shrink-0 rounded-full bg-blue-600" aria-hidden />
+                                <span className="truncate">Hab. {rNum} · {TASK_TYPE_LABEL[act.type]}</span>
+                              </div>
+                            );
+                          })()}
                         </dl>
-                        <div className="mt-auto flex items-center justify-between gap-2 px-4 pb-2 pt-3">
+                        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 px-4 pb-2 pt-3">
                           <div className="flex items-baseline gap-4 text-[13.5px] text-gray-600">
                             <span><b className="num mr-1 text-[18px] tabular-nums text-fg">{open.get(s.id) ?? 0}</b>sin terminar</span>
                             <span><b className="num mr-1 text-[18px] tabular-nums text-fg">{done.get(s.id) ?? 0}</b>hechas</span>
                           </div>
-                          <Button variant="ghost" size="sm" className={cn(TOUCH, "-mr-2")} onClick={() => setEdit(s)}>
-                            <Pencil size={15} aria-hidden /> Editar datos
-                          </Button>
+                          <div className="-mr-2 flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className={TOUCH}
+                              title="Cambiar o restablecer contraseña"
+                              onClick={() => {
+                                setPwdUser(s);
+                                setNewPwd("");
+                                setConfirmPwd("");
+                              }}
+                            >
+                              <KeyRound size={15} aria-hidden /> Contraseña
+                            </Button>
+                            <Button variant="ghost" size="sm" className={TOUCH} onClick={() => setEdit(s)}>
+                              <Pencil size={15} aria-hidden /> Editar
+                            </Button>
+                          </div>
                         </div>
                       </li>
                     );
@@ -471,6 +561,267 @@ function Users() {
           </div>
         )}
       </Modal>
+
+      <Modal
+        open={!!pwdUser}
+        onClose={() => setPwdUser(null)}
+        title={pwdUser ? `Contraseña · ${pwdUser.name}` : "Contraseña"}
+        footer={
+          <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button className={TOUCH} onClick={() => setPwdUser(null)}>
+              Cancelar
+            </Button>
+            {mode === "firebase" && (
+              <Button disabled={pwdBusy} className={TOUCH} onClick={sendResetEmail}>
+                <Mail size={15} aria-hidden /> Enviar correo de restablecimiento
+              </Button>
+            )}
+            <Button variant="primary" disabled={pwdBusy} className={TOUCH} onClick={savePassword}>
+              <KeyRound size={15} aria-hidden /> Guardar nueva contraseña
+            </Button>
+          </div>
+        }
+      >
+        {pwdUser && (
+          <div className="space-y-4">
+            <p className="text-[14.5px] leading-relaxed text-gray-700">
+              Usuario: <b>{pwdUser.name}</b> ({pwdUser.email})
+              {pwdUser.passwordUpdatedAt && (
+                <span className="mt-1 block text-[13px] text-gray-600">
+                  Último cambio de contraseña: {fmtDateTime(pwdUser.passwordUpdatedAt)}
+                </span>
+              )}
+            </p>
+            <Field label="Nueva contraseña (mínimo 6 caracteres)">
+              <Input
+                type="password"
+                className={TOUCH}
+                value={newPwd}
+                onChange={(e) => setNewPwd(e.target.value)}
+                autoComplete="new-password"
+              />
+            </Field>
+            <Field label="Confirmar nueva contraseña">
+              <Input
+                type="password"
+                className={TOUCH}
+                value={confirmPwd}
+                onChange={(e) => setConfirmPwd(e.target.value)}
+                autoComplete="new-password"
+              />
+            </Field>
+            {mode === "firebase" && (
+              <p className="rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-[13.5px] text-blue-900">
+                En modo Firebase también podés enviar un enlace seguro de restablecimiento al email del usuario con el botón «Enviar correo de restablecimiento».
+              </p>
+            )}
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+/** Seguimiento en tiempo real de mucamas dentro de Administración: qué tarea hace cada una y en qué habitación. */
+function HousekeepingMonitor() {
+  const { data, idx } = useApp();
+  const t = today();
+  const mucamas = data.staff
+    .filter((s) => s.active && s.role === "mucama")
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const [selectedId, setSelectedId] = useState<string | null>(mucamas[0]?.id ?? null);
+
+  const byMucama = mucamas.map((m) => {
+    const active = data.tasks.filter(
+      (x) => x.status === "en_progreso" && (x.startedBy === m.id || x.assignedTo === m.id),
+    );
+    const pending = data.tasks.filter(
+      (x) => x.status === "pendiente" && x.assignedTo === m.id && x.dueDate <= t,
+    );
+    const doneToday = data.tasks.filter(
+      (x) =>
+        x.status === "completada" &&
+        (x.completedBy === m.id || x.assignedTo === m.id) &&
+        x.completedAt?.slice(0, 10) === t,
+    );
+    return { staff: m, active, pending, doneToday };
+  });
+
+  const selected = byMucama.find((x) => x.staff.id === selectedId) ?? byMucama[0] ?? null;
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]">
+      <Card icon={Sparkles} title="Mucamas activas" count={mucamas.length}>
+        {byMucama.length === 0 ? (
+          <EmptyState icon={Sparkles}>No hay mucamas activas cargadas en el sistema.</EmptyState>
+        ) : (
+          <ul className="divide-y divide-gray-200/70">
+            {byMucama.map(({ staff, active, pending, doneToday }) => {
+              const isSel = selected?.staff.id === staff.id;
+              const cur = active[0];
+              const roomNum = cur ? idx.roomById.get(cur.roomId)?.number ?? "?" : null;
+              return (
+                <li key={staff.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(staff.id)}
+                    aria-current={isSel ? "true" : undefined}
+                    className={cls(
+                      "flex w-full items-center gap-3 border-l-4 px-4 py-3.5 text-left transition-colors",
+                      isSel ? "border-l-accent bg-accent/10" : "border-l-transparent hover:bg-accent/[0.05]",
+                    )}
+                  >
+                    <Avatar name={staff.name} size={42} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[15.5px] font-semibold text-fg">{staff.name}</div>
+                      {cur ? (
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[13.5px] font-semibold text-blue-700">
+                          <span className="pulse-dot h-2 w-2 shrink-0 rounded-full bg-blue-600" aria-hidden />
+                          <span className="truncate">
+                            Trabajando en Hab. {roomNum} · {TASK_TYPE_LABEL[cur.type]}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="mt-0.5 text-[13.5px] text-gray-600">
+                          Sin tarea en curso · {pending.length} pendientes · {doneToday.length} hechas hoy
+                        </div>
+                      )}
+                    </div>
+                    <Badge
+                      className={
+                        cur
+                          ? "bg-blue-50 text-blue-700 ring-blue-200"
+                          : "bg-gray-100 text-gray-700 ring-gray-200"
+                      }
+                    >
+                      {cur ? `Hab. ${roomNum}` : "Libre"}
+                    </Badge>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+
+      {selected ? (
+        <Card
+          icon={Sparkles}
+          title={`Actividad de ${selected.staff.name}`}
+          actions={
+            <Badge
+              className={
+                selected.active.length
+                  ? "bg-blue-50 text-blue-700 ring-blue-200"
+                  : "bg-emerald-50 text-emerald-700 ring-emerald-200"
+              }
+            >
+              {selected.active.length
+                ? `En curso (${selected.active.length})`
+                : "Sin tarea en curso"}
+            </Badge>
+          }
+        >
+          <div className="space-y-5 p-4 sm:p-5">
+            <section>
+              <h4 className="label-mono mb-2.5 text-[12.5px] font-medium text-gray-600">
+                Tarea en curso ahora
+              </h4>
+              {selected.active.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-gray-300 px-4 py-4 text-[14.5px] text-gray-600">
+                  {selected.staff.name} no inició ninguna tarea en este momento. Cuando comience una, aparecerá acá automáticamente con el número de habitación.
+                </p>
+              ) : (
+                <ul className="space-y-3">
+                  {selected.active.map((task) => {
+                    const room = idx.roomById.get(task.roomId);
+                    const doneSteps = task.checklist.filter((c) => c.done).length;
+                    return (
+                      <li
+                        key={task.id}
+                        className="rounded-xl border-2 border-blue-300 bg-blue-50/70 p-4 shadow-card"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <span className="num rounded-lg bg-blue-600 px-3 py-1 text-[20px] leading-none text-white tabular-nums">
+                              Hab. {room?.number ?? "?"}
+                            </span>
+                            <div>
+                              <div className="text-[16px] font-semibold text-fg">
+                                <TaskIcon type={task.type} className="text-blue-700" />{" "}
+                                {TASK_TYPE_LABEL[task.type]} — {task.title}
+                              </div>
+                              <div className="text-[13.5px] text-gray-700">
+                                Iniciada {task.startedAt ? fmtTimeAgo(task.startedAt) : "recién"}
+                                {task.startedAt ? ` (${fmtDateTime(task.startedAt)})` : ""}
+                              </div>
+                            </div>
+                          </div>
+                          <Badge className="bg-blue-600 text-white">{TASK_STATUS_LABEL[task.status]}</Badge>
+                        </div>
+                        {task.checklist.length > 0 && (
+                          <div className="mt-3 text-[13.5px] text-gray-700">
+                            Pasos completados: <b>{doneSteps}</b> de <b>{task.checklist.length}</b>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            <section>
+              <h4 className="label-mono mb-2.5 text-[12.5px] font-medium text-gray-600">
+                Pendientes asignadas ({selected.pending.length})
+              </h4>
+              {selected.pending.length === 0 ? (
+                <p className="text-[14px] text-gray-600">No tiene tareas pendientes para hoy.</p>
+              ) : (
+                <ul className="divide-y divide-gray-200/70 overflow-hidden rounded-xl border border-gray-200/80">
+                  {selected.pending.map((task) => (
+                    <li key={task.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[14.5px]">
+                      <span className="min-w-0 truncate">
+                        <b className="tabular-nums">Hab. {idx.roomById.get(task.roomId)?.number ?? "?"}</b> ·{" "}
+                        {TASK_TYPE_LABEL[task.type]} ({task.title})
+                      </span>
+                      <Badge className="bg-gray-100 text-gray-700">{TASK_STATUS_LABEL[task.status]}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section>
+              <h4 className="label-mono mb-2.5 text-[12.5px] font-medium text-gray-600">
+                Finalizadas hoy ({selected.doneToday.length})
+              </h4>
+              {selected.doneToday.length === 0 ? (
+                <p className="text-[14px] text-gray-600">Todavía no finalizó tareas hoy.</p>
+              ) : (
+                <ul className="divide-y divide-gray-200/70 overflow-hidden rounded-xl border border-gray-200/80">
+                  {selected.doneToday.map((task) => (
+                    <li key={task.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[14.5px]">
+                      <span className="min-w-0 truncate">
+                        <b className="tabular-nums">Hab. {idx.roomById.get(task.roomId)?.number ?? "?"}</b> ·{" "}
+                        {TASK_TYPE_LABEL[task.type]}
+                      </span>
+                      <span className="shrink-0 text-[13px] tabular-nums text-green-700">
+                        {task.completedAt ? fmtTimeAgo(task.completedAt) : "Hecha"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        </Card>
+      ) : (
+        <Card>
+          <EmptyState icon={Sparkles}>Seleccioná una mucama para ver qué tarea está realizando.</EmptyState>
+        </Card>
+      )}
     </div>
   );
 }
@@ -571,7 +922,13 @@ function Permissions() {
                         {PERM_INFO[p].label}
                       </td>
                       <td className="border-b border-gray-200/70 px-2 py-2 text-center text-gray-400 group-hover:bg-gray-50">
-                        <Check size={18} className="mx-auto" aria-hidden />
+                        {PERM_CEILING.admin.includes(p) ? (
+                          <Check size={18} className="mx-auto" aria-hidden />
+                        ) : (
+                          <span title="Exclusivo de Gerencia">
+                            <Minus size={16} className="mx-auto" aria-hidden />
+                          </span>
+                        )}
                       </td>
                       {roles.map((r) => {
                         const allowed = PERM_CEILING[r].includes(p);
@@ -649,8 +1006,20 @@ function Permissions() {
 function Rooms() {
   const { data, actions } = useApp();
   const [edit, setEdit] = useState<Partial<Room> | null>(null);
-  const cur = data.settings[0]?.currency ?? "$";
-  const TYPES: RoomType[] = ["Simple", "Doble", "Triple", "Suite", "Familiar"];
+  const settings = data.settings[0] ?? DEFAULT_SETTINGS;
+  const cur = settings.currency ?? "$";
+
+  async function setCategoryColor(type: RoomType, color: string) {
+    await actions.saveSettings({
+      ...settings,
+      roomTypeColors: {
+        ...DEFAULT_ROOM_TYPE_COLORS,
+        ...(settings.roomTypeColors ?? {}),
+        [type]: color,
+      },
+    });
+    toast(`Color de habitaciones ${type} actualizado ✔`);
+  }
 
   async function save() {
     if (!edit?.number?.trim())
@@ -663,6 +1032,7 @@ function Rooms() {
       capacity: 2,
       rate: 60000,
       ...edit,
+      color: edit.color || undefined,
       id: edit.id ?? `room_${number}`,
       number,
       floor: Number(edit.floor) || Math.floor(Number(number) / 100) * 100,
@@ -672,6 +1042,45 @@ function Rooms() {
   }
 
   return (
+    <div className="space-y-4">
+      <Card
+        icon={Palette}
+        title="Colores por categoría en Inicio (sin rojo)"
+      >
+        <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-5">
+          {ROOM_TYPES.map((rt) => {
+            const currentColor = settings.roomTypeColors?.[rt] || DEFAULT_ROOM_TYPE_COLORS[rt];
+            return (
+              <div
+                key={rt}
+                className="flex flex-col gap-2 rounded-xl border border-gray-200/80 bg-panel-2/50 p-3"
+                style={{ borderLeft: `5px solid ${currentColor}` }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[15px] font-semibold text-fg">{rt}</span>
+                  <span
+                    className="h-5 w-5 rounded-md ring-1 ring-black/20"
+                    style={{ backgroundColor: currentColor }}
+                    aria-hidden
+                  />
+                </div>
+                <Select
+                  value={currentColor}
+                  onChange={(e) => setCategoryColor(rt, e.target.value)}
+                  aria-label={`Color para habitaciones ${rt}`}
+                  className="!h-9 !text-[13.5px]"
+                >
+                  {ROOM_COLOR_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
     <Card
       className="overflow-hidden"
       icon={BedDouble}
@@ -691,7 +1100,7 @@ function Rooms() {
         head={[
           "Habitación",
           "Piso",
-          "Tipo",
+          "Tipo y color",
           "Personas que entran",
           "Precio por noche",
           "Estado",
@@ -705,15 +1114,24 @@ function Rooms() {
           )
           .map((r) => {
             const st = roomState(r, data);
+            const c = roomColor(r, settings);
             return (
               <tr key={r.id} className={cls(r.outOfService && "text-gray-500")}>
                 <td className="px-4 py-2.5">
-                  <span className="num inline-flex min-w-[48px] items-center justify-center rounded-md border border-gray-200 bg-panel-2 px-2.5 py-1 text-[16px] tabular-nums text-fg">
+                  <span
+                    className="num inline-flex min-w-[48px] items-center justify-center rounded-md border border-gray-200 bg-panel-2 px-2.5 py-1 text-[16px] tabular-nums text-fg"
+                    style={{ borderLeft: `4px solid ${c}` }}
+                  >
                     {r.number}
                   </span>
                 </td>
                 <td className="px-4 py-2.5 tabular-nums">{r.floor}</td>
-                <td className="px-4 py-2.5">{r.type}</td>
+                <td className="px-4 py-2.5">
+                  <span className="inline-flex items-center gap-2">
+                    <span className="h-3 w-3 rounded-sm ring-1 ring-black/20" style={{ backgroundColor: c }} aria-hidden />
+                    {r.type}
+                  </span>
+                </td>
                 <td className="px-4 py-2.5 tabular-nums">{r.capacity}</td>
                 <td className="whitespace-nowrap px-4 py-2.5 font-semibold tabular-nums text-fg">
                   {money(r.rate, cur)}
@@ -815,7 +1233,7 @@ function Rooms() {
                     setEdit({ ...edit, type: e.target.value as RoomType })
                   }
                 >
-                  {TYPES.map((t) => (
+                  {ROOM_TYPES.map((t) => (
                     <option key={t}>{t}</option>
                   ))}
                 </Select>
@@ -830,7 +1248,7 @@ function Rooms() {
                   }
                 />
               </Field>
-              <Field label="Precio por noche" className="sm:col-span-2">
+              <Field label="Precio por noche">
                 <Input
                   className={TOUCH}
                   type="number"
@@ -839,6 +1257,22 @@ function Rooms() {
                     setEdit({ ...edit, rate: Number(e.target.value) })
                   }
                 />
+              </Field>
+              <Field label="Color en Inicio (opcional)">
+                <Select
+                  className={TOUCH}
+                  value={edit.color ?? ""}
+                  onChange={(e) =>
+                    setEdit({ ...edit, color: e.target.value || undefined })
+                  }
+                >
+                  <option value="">Usar color de la categoría ({edit.type ?? "Doble"})</option>
+                  {ROOM_COLOR_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </Select>
               </Field>
             </div>
             <div className="grid gap-4 border-t border-gray-200/70 pt-4">
@@ -865,6 +1299,7 @@ function Rooms() {
         )}
       </Modal>
     </Card>
+    </div>
   );
 }
 

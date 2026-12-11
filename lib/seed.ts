@@ -1,7 +1,7 @@
 // Datos de demostración (relativos a la fecha de hoy para que siempre se vea "vivo").
 import { addDays, today } from "./dates";
 import { checkoutTasks, buildTask } from "./automation";
-import { nights } from "./logic";
+import { DEFAULT_ROOM_TYPE_COLORS, nights } from "./logic";
 import type {
   Charge,
   DataState,
@@ -52,7 +52,8 @@ export const DEFAULT_SETTINGS: Settings = {
   taxRate: 21,
   checkInTime: "14:00",
   checkOutTime: "10:00",
-  automation: {},
+  automation: { sabanasCadaDias: 5 },
+  roomTypeColors: { ...DEFAULT_ROOM_TYPE_COLORS },
   invoiceSeq: 1,
 };
 

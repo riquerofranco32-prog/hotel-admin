@@ -3,12 +3,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, BedDouble, Building2, CalendarDays, CalendarRange, Check, Compass, Crown, Footprints, Globe, Home, LogIn, LogOut, MessageCircle, Pencil, Phone, Plane, Receipt, Star, StickyNote, Tag, Trash2, UserRound, Users, Wallet, Waves } from "lucide-react";
 import { useApp } from "./AppProvider";
+import { InvoiceModal } from "./invoice";
 import { Badge, Button, Drawer, Empty, Field, Input, Modal, Select, Textarea, toast } from "./ui";
 import { CountUp, Ring } from "./viz";
-import { addDays, fmtDate, fmtDateTime, nowISO, today } from "@/lib/dates";
+import { addDays, fmtDate, fmtDateTime, nowISO, STAY_CHECKIN_TIME, STAY_CHECKOUT_TIME, today } from "@/lib/dates";
 import { folio, isActive, money, nights, PRIORITY_CLASS, RES_STATUS_BADGE, RES_STATUS_LABEL, roomState, ROOM_STATE_CLASS, ROOM_STATE_LABEL, TASK_STATUS_LABEL, uid, VISUAL_DOT, VISUAL_LABEL, visualStatus } from "@/lib/logic";
 import { overlaps } from "@/lib/dates";
-import type { Guest, Reservation } from "@/lib/types";
+import type { Guest, Invoice, PaymentMethod, Reservation } from "@/lib/types";
 import { TaskIcon } from "./TaskIcon";
 
 function FormSection({ title, icon: Icon, action, children }: { title: string; icon?: React.ElementType; action?: React.ReactNode; children: React.ReactNode }) {
@@ -259,6 +260,7 @@ function Chip({ icon, children }: { icon: React.ReactNode; children: React.React
 }
 
 const SOURCES: Reservation["source"][] = ["Directo", "Booking", "Expedia", "Airbnb", "Teléfono", "WhatsApp", "Walk-in"];
+const DEPOSIT_METHODS: PaymentMethod[] = ["Efectivo", "Transferencia", "Tarjeta de crédito", "Tarjeta de débito", "Mercado Pago"];
 
 export function ReservationForm({
   open,
@@ -272,6 +274,9 @@ export function ReservationForm({
   const { data, actions, me } = useApp();
   const editing = !!initial?.id && data.reservations.some((r) => r.id === initial.id);
   const [r, setR] = useState<Partial<Reservation>>({});
+  const [deposit, setDeposit] = useState<string>("");
+  const [depositMethod, setDepositMethod] = useState<PaymentMethod>("Efectivo");
+  const [createdReceipt, setCreatedReceipt] = useState<{ invoice: Invoice; reservation: Reservation } | null>(null);
   const [newGuest, setNewGuest] = useState(false);
   const [g, setG] = useState<Partial<Guest>>({});
   const [error, setError] = useState("");
@@ -290,6 +295,8 @@ export function ReservationForm({
       rate: room?.rate,
       ...initial,
     });
+    setDeposit(initial?.deposit ? String(initial.deposit) : "");
+    setDepositMethod("Efectivo");
     setNewGuest(false);
     setG({});
     setError("");
@@ -316,6 +323,9 @@ export function ReservationForm({
     [data.guests, guestQuery],
   );
 
+  const checkInTime = data.settings[0]?.checkInTime || STAY_CHECKIN_TIME;
+  const checkOutTime = data.settings[0]?.checkOutTime || STAY_CHECKOUT_TIME;
+
   async function save() {
     setError("");
     let guestId = r.guestId;
@@ -326,6 +336,7 @@ export function ReservationForm({
     const candidate = { ...r, roomId: r.roomId ?? "", checkIn: r.checkIn ?? "", checkOut: r.checkOut ?? "" };
     const err = actions.validateReservation(candidate);
     if (err) return setError(err);
+    const depositAmt = Math.max(0, Number(deposit) || 0);
     if (newGuest) {
       const guest: Guest = { id: uid("guest"), name: g.name!.trim(), phone: g.phone, email: g.email, document: g.document, createdAt: nowISO() };
       await actions.saveGuest(guest);
@@ -345,6 +356,7 @@ export function ReservationForm({
       pax: Number(r.pax) || 1,
       status: r.status ?? "confirmada",
       rate: Number(r.rate) || room.rate,
+      deposit: depositAmt > 0 ? depositAmt : r.deposit,
       source: r.source ?? "Directo",
       notes: r.notes,
       createdAt: r.createdAt ?? nowISO(),
@@ -355,13 +367,33 @@ export function ReservationForm({
       checkedOutBy: r.checkedOutBy,
     };
     await actions.saveReservation(res);
-    toast(editing ? "Reserva actualizada ✔" : "Reserva creada ✔");
+    if (!editing) {
+      if (depositAmt > 0) {
+        await actions.addPayment({
+          reservationId: res.id,
+          amount: depositAmt,
+          method: depositMethod,
+          date: today(),
+          reference: "Seña / anticipo",
+        });
+      }
+      const inv = await actions.issueInvoice(res, { initialPayment: depositAmt });
+      toast("Reserva creada ✔ · Comprobante listo");
+      onClose();
+      setCreatedReceipt({ invoice: inv, reservation: res });
+      return;
+    }
+    toast("Reserva actualizada ✔");
     onClose();
   }
 
   const n = r.checkIn && r.checkOut && r.checkOut > r.checkIn ? nights({ checkIn: r.checkIn, checkOut: r.checkOut }) : 0;
+  const totalEstadia = n * (Number(r.rate) || 0);
+  const depositNum = Math.max(0, Number(deposit) || 0);
+  const saldoEstimado = Math.max(0, totalEstadia - depositNum);
 
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
@@ -415,10 +447,19 @@ export function ReservationForm({
 
         <FormSection title="Fechas y habitación" icon={CalendarRange}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Día de entrada">
-              <Input type="date" value={r.checkIn ?? ""} onChange={(e) => set({ checkIn: e.target.value })} />
+            <Field label={`Día de entrada (desde ${checkInTime} h)`}>
+              <Input
+                type="date"
+                value={r.checkIn ?? ""}
+                onChange={(e) => {
+                  const nextIn = e.target.value;
+                  const patch: Partial<Reservation> = { checkIn: nextIn };
+                  if (nextIn && (!r.checkOut || r.checkOut <= nextIn)) patch.checkOut = addDays(nextIn, 1);
+                  set(patch);
+                }}
+              />
             </Field>
-            <Field label="Día de salida">
+            <Field label={`Día de salida (hasta ${checkOutTime} h)`}>
               <Input type="date" value={r.checkOut ?? ""} onChange={(e) => set({ checkOut: e.target.value })} />
             </Field>
             <Field label={`Habitación (${availableRooms.length} libres en esas fechas)`}>
@@ -454,6 +495,39 @@ export function ReservationForm({
             <Field label="Precio por noche">
               <Input type="number" min={0} value={r.rate ?? ""} onChange={(e) => set({ rate: Number(e.target.value) })} />
             </Field>
+            {!editing && (
+              <Field label="Seña / anticipo recibido" hint={depositNum > 0 ? `Saldo pendiente: ${money(saldoEstimado)}` : "Opcional: dinero entregado al reservar"}>
+                <div className="flex gap-2">
+                  <Input
+                    type="number"
+                    min={0}
+                    placeholder="0"
+                    value={deposit}
+                    onChange={(e) => setDeposit(e.target.value)}
+                    className="min-w-0 flex-1 tabular-nums"
+                  />
+                  {depositNum > 0 && (
+                    <Select
+                      value={depositMethod}
+                      onChange={(e) => setDepositMethod(e.target.value as PaymentMethod)}
+                      className="w-[140px] shrink-0"
+                      aria-label="Medio de pago de la seña"
+                    >
+                      {DEPOSIT_METHODS.map((m) => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </Select>
+                  )}
+                </div>
+              </Field>
+            )}
+            <Field label="Por dónde llegó la reserva">
+              <Select value={r.source} onChange={(e) => set({ source: e.target.value as Reservation["source"] })}>
+                {SOURCES.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </Select>
+            </Field>
             <Field label="¿Cómo está la reserva?">
               <Select value={r.status} onChange={(e) => set({ status: e.target.value as Reservation["status"] })}>
                 {(Object.keys(RES_STATUS_LABEL) as Reservation["status"][]).map((s) => (
@@ -463,19 +537,13 @@ export function ReservationForm({
                 ))}
               </Select>
             </Field>
-            <Field label="Por dónde llegó la reserva">
-              <Select value={r.source} onChange={(e) => set({ source: e.target.value as Reservation["source"] })}>
-                {SOURCES.map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </Select>
-            </Field>
-            <div className="hero-card flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl px-4 py-3.5 text-[15px] sm:self-end">
+            <div className="hero-card flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl px-4 py-3.5 text-[15px] sm:col-span-2">
               <span className="label-mono text-[12.5px] font-medium">
-                {n} noche{n === 1 ? "" : "s"} · Total de la estadía
+                {n} noche{n === 1 ? "" : "s"} ({checkInTime} h → {checkOutTime} h) · Total de la estadía
+                {!editing && depositNum > 0 && ` · Anticipo ${money(depositNum)} · Saldo ${money(saldoEstimado)}`}
               </span>
               <b className="num text-[28px] leading-none tabular-nums">
-                <CountUp value={n * (Number(r.rate) || 0)} format={money} duration={400} />
+                <CountUp value={totalEstadia} format={money} duration={400} />
               </b>
             </div>
             <Field label="Pedidos especiales o notas" className="sm:col-span-2" hint="Limpieza lo ve y deja la habitación lista antes de que llegue.">
@@ -491,6 +559,12 @@ export function ReservationForm({
         </p>
       )}
     </Modal>
+    <InvoiceModal
+      invoice={createdReceipt?.invoice ?? null}
+      reservation={createdReceipt?.reservation ?? null}
+      onClose={() => setCreatedReceipt(null)}
+    />
+    </>
   );
 }
 
@@ -565,8 +639,8 @@ export function ReservationDrawer({ id, onClose, onEdit }: { id: string | null; 
         <dl className="grid grid-cols-2 gap-2 text-[15px]">
           <Info icon={<BedDouble size={15} />} label="Habitación" value={`${room?.number ?? "?"} · ${room?.type ?? ""}`} />
           <Info icon={<Users size={15} />} label="Personas" value={`${r.pax} ${r.pax === 1 ? "persona" : "personas"}`} />
-          <Info icon={<CalendarDays size={15} />} label="Entrada" value={fmtDate(r.checkIn)} />
-          <Info icon={<CalendarDays size={15} />} label="Salida" value={`${fmtDate(r.checkOut)} (${nights(r)} ${nights(r) === 1 ? "noche" : "noches"})`} />
+          <Info icon={<CalendarDays size={15} />} label="Entrada" value={`${fmtDate(r.checkIn)} · ${data.settings[0]?.checkInTime || STAY_CHECKIN_TIME} h`} />
+          <Info icon={<CalendarDays size={15} />} label="Salida" value={`${fmtDate(r.checkOut)} · ${data.settings[0]?.checkOutTime || STAY_CHECKOUT_TIME} h (${nights(r)} ${nights(r) === 1 ? "noche" : "noches"})`} />
           <Info icon={<Compass size={15} />} label="Llegó por" value={r.source} />
           <Info icon={<Phone size={15} />} label="Teléfono" value={guest?.phone ?? "—"} />
         </dl>

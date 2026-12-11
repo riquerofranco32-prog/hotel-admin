@@ -1,5 +1,5 @@
 import { BedDouble, Brush, ClipboardCheck, ConciergeBell, Droplets, Feather, PackagePlus, Pin, ScanSearch, SprayCan, Sparkles, Wrench, type LucideIcon } from "lucide-react";
-import { addDays, diffDays, today } from "./dates";
+import { addDays, stayNights, today } from "./dates";
 import { COLLECTIONS } from "./types";
 import type {
   AutomationConfig,
@@ -16,6 +16,7 @@ import type {
   Role,
   Room,
   RoomState,
+  RoomType,
   Task,
   TaskStatus,
   TaskTrigger,
@@ -99,8 +100,8 @@ export const TASK_TYPE_LABEL: Record<TaskType, string> = {
   inspeccion: "Revisión final",
   preparar_llegada: "Preparar llegada",
   repaso_diario: "Repaso del día",
-  servicio: "Limpieza completa",
-  fondo: "Limpieza a fondo",
+  servicio: "Servicio",
+  fondo: "Fondo",
   repaso: "Repaso rápido",
   reparacion: "Reparación",
   otro: "Otro",
@@ -251,7 +252,8 @@ export const PERM_INFO: Record<
 };
 
 export const DEFAULT_PERMISSIONS: Record<Role, Perm[]> = {
-  admin: Object.keys(PERM_INFO) as Perm[],
+  // "finanzas" (Plata y resultados) es exclusivo de Gerencia
+  admin: (Object.keys(PERM_INFO) as Perm[]).filter((p) => p !== "finanzas"),
   gerente: [
     "dashboard",
     "mi_jornada",
@@ -292,12 +294,12 @@ export const DEFAULT_PERMISSIONS: Record<Role, Perm[]> = {
 
 /**
  * Lo que la BASE DE DATOS permite a cada rol (ver firestore.rules). El admin puede quitar permisos,
- * pero no dar algo que las reglas de seguridad no permiten (por ejemplo, finanzas a una mucama).
+ * pero no dar algo que las reglas de seguridad no permiten (por ejemplo, finanzas sólo a Gerencia).
  */
 export const PERM_CEILING: Record<Role, Perm[]> = {
   admin: DEFAULT_PERMISSIONS.admin,
   gerente: DEFAULT_PERMISSIONS.gerente,
-  recepcion: DEFAULT_PERMISSIONS.recepcion.concat(["finanzas", "mucamas"]),
+  recepcion: DEFAULT_PERMISSIONS.recepcion.concat(["mucamas"]),
   encargado: [
     "dashboard",
     "mi_jornada",
@@ -331,7 +333,9 @@ export function permsFor(role: Role | undefined, settings?: Settings): Perm[] {
   if (!role) return [];
   const custom = settings?.permissions?.[role];
   const base = custom ?? DEFAULT_PERMISSIONS[role];
-  const allowed = base.filter((p) => PERM_CEILING[role].includes(p));
+  const allowed = base.filter(
+    (p) => PERM_CEILING[role].includes(p) && (p !== "finanzas" || role === "gerente"),
+  );
   // el administrador nunca puede quedarse sin acceso a Administradores
   if (role === "admin" && !allowed.includes("administradores"))
     allowed.push("administradores");
@@ -391,7 +395,35 @@ export function visualStatus(
 }
 
 export function nights(r: Pick<Reservation, "checkIn" | "checkOut">) {
-  return Math.max(1, diffDays(r.checkIn, r.checkOut));
+  return stayNights(r.checkIn, r.checkOut);
+}
+
+// ================== Colores configurables por categoría / habitación (sin rojo) ==================
+
+export const ROOM_TYPES: RoomType[] = ["Simple", "Doble", "Triple", "Suite", "Familiar"];
+
+export const DEFAULT_ROOM_TYPE_COLORS: Record<RoomType, string> = {
+  Simple: "#10b981", // Esmeralda
+  Doble: "#2563eb", // Azul
+  Triple: "#7c3aed", // Violeta
+  Suite: "#d97706", // Ámbar
+  Familiar: "#0d9488", // Turquesa
+};
+
+export const ROOM_COLOR_OPTIONS: { value: string; label: string }[] = [
+  { value: "#2563eb", label: "Azul" },
+  { value: "#0284c7", label: "Celeste" },
+  { value: "#10b981", label: "Esmeralda" },
+  { value: "#0d9488", label: "Turquesa" },
+  { value: "#7c3aed", label: "Violeta" },
+  { value: "#4f46e5", label: "Índigo" },
+  { value: "#d97706", label: "Ámbar" },
+  { value: "#65a30d", label: "Oliva" },
+  { value: "#475569", label: "Gris pizarra" },
+];
+
+export function roomColor(room: Pick<Room, "type" | "color">, settings?: Settings): string {
+  return room.color || settings?.roomTypeColors?.[room.type] || DEFAULT_ROOM_TYPE_COLORS[room.type] || "#2563eb";
 }
 
 // ================== Estado operativo de habitaciones ==================
@@ -556,7 +588,7 @@ export const TASK_TEMPLATES: Record<
     priority: "baja",
   },
   servicio: {
-    title: "Limpieza completa (habitación con huéspedes)",
+    title: "Servicio (habitación con huéspedes)",
     checklist: [
       "Tender cama",
       "Baño: limpiar y reponer papel",
@@ -567,7 +599,7 @@ export const TASK_TEMPLATES: Record<
     priority: "media",
   },
   fondo: {
-    title: "Limpieza a fondo",
+    title: "Fondo (limpieza profunda)",
     checklist: [
       "Mover muebles y aspirar debajo",
       "Limpiar vidrios y cortinas",
@@ -638,7 +670,7 @@ export const DEFAULT_AUTOMATION: AutomationConfig = {
   avisosEnVivo: true,
   reporteBloquea: false,
   sabanasAuto: true,
-  sabanasCadaDias: 3,
+  sabanasCadaDias: 5,
 };
 
 /** Configuración de automatizaciones (con migración desde `rules` v1). */

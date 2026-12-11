@@ -782,7 +782,7 @@ function calcMonth(src: MonthSrc, year: number, month: number) {
 }
 
 export default function FinanzasPage() {
-  const { data, idx } = useApp();
+  const { data, idx, me } = useApp();
   const t = today();
   const now = parseISO(t);
   const [ym, setYm] = useState(`${now.getFullYear()}-${now.getMonth()}`);
@@ -942,6 +942,14 @@ export default function FinanzasPage() {
 
   const arrowCls =
     "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-gray-300 bg-panel/60 text-fg transition hover:border-gray-400 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:w-10";
+
+  if (me && me.role !== "gerente") {
+    return (
+      <div className="mx-auto max-w-xl p-10 text-center text-[15px] text-gray-600">
+        La sección <b>Plata y resultados</b> es exclusiva del perfil <b>Gerencia</b>.
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5 p-4 lg:p-6">

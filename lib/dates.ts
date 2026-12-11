@@ -73,3 +73,35 @@ export function fmtTimeAgo(iso?: string): string {
 export function overlaps(aIn: string, aOut: string, bIn: string, bOut: string): boolean {
   return aIn < bOut && bIn < aOut;
 }
+
+/** Ciclo estándar de estadía: ingreso 14:00 h hasta egreso 10:00 h del día siguiente. */
+export const STAY_CHECKIN_TIME = "14:00";
+export const STAY_CHECKOUT_TIME = "10:00";
+
+function toStayDateTime(value: string, defaultTime: string): Date {
+  if (value.includes("T")) return new Date(value);
+  const [y, m, d] = value.slice(0, 10).split("-").map(Number);
+  const [hh, mm] = defaultTime.split(":").map(Number);
+  return new Date(y, m - 1, d, hh || 0, mm || 0, 0, 0);
+}
+
+/**
+ * Calcula la cantidad de noches respetando el ciclo 14:00 h -> 10:00 h del día siguiente.
+ * Ejemplo: entrada 11/12 14:00 h y salida 12/12 10:00 h = 1 noche (20 h de estadía + 4 h de recambio = 24 h).
+ */
+export function stayNights(
+  checkIn: string,
+  checkOut: string,
+  checkInTime = STAY_CHECKIN_TIME,
+  checkOutTime = STAY_CHECKOUT_TIME,
+): number {
+  if (!checkIn || !checkOut) return 1;
+  const start = toStayDateTime(checkIn, checkInTime);
+  const end = toStayDateTime(checkOut, checkOutTime);
+  const ms = end.getTime() - start.getTime();
+  if (!Number.isFinite(ms) || ms <= 0) return 1;
+  const [inH, inM] = checkInTime.split(":").map(Number);
+  const [outH, outM] = checkOutTime.split(":").map(Number);
+  const turnoverMs = Math.max(0, ((inH * 60 + inM) - (outH * 60 + outM)) * 60000);
+  return Math.max(1, Math.ceil((ms + turnoverMs) / 86400000));
+}
