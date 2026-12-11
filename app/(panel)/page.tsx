@@ -685,9 +685,9 @@ export default function DashboardPage() {
             className="flex min-h-full flex-col"
             style={{ minWidth: 116 + days * 40 }}
           >
-            <div className="sticky top-0 z-20 shrink-0 border-b-2 border-black bg-white">
+            <div className="sticky top-0 z-30 shrink-0 border-b-2 border-black bg-white">
               <div className="flex">
-              <div className="sticky left-0 z-10 flex w-[116px] shrink-0 items-center border-r-2 border-black bg-white px-2.5 text-[14px] font-semibold">
+              <div className="sticky left-0 z-20 flex w-[116px] shrink-0 items-center border-r-2 border-black bg-white px-2.5 text-[14px] font-semibold">
                 Hab.
               </div>
               <div
@@ -728,7 +728,7 @@ export default function DashboardPage() {
               {totalRooms > 0 && (
                 <div className="flex border-t-2 border-black">
                   <div
-                    className="sticky left-0 z-10 flex w-[116px] shrink-0 items-center border-r-2 border-black bg-white px-2.5 text-[13.5px] font-medium text-gray-700"
+                    className="sticky left-0 z-20 flex w-[116px] shrink-0 items-center border-r-2 border-black bg-white px-2.5 text-[13.5px] font-medium text-gray-700"
                     title="Habitaciones libres cada día (todo el hotel)"
                   >
                     Libres
@@ -1018,9 +1018,9 @@ const RoomRow = memo(function RoomRow(p: {
         type="button"
         onClick={() => p.onOpenRoom(room.id)}
         title={`${room.number} · ${room.type} · Capacidad: ${room.capacity} ${room.capacity === 1 ? "persona" : "personas"} · ${ROOM_STATE_LABEL[p.state]}`}
-        className="sticky left-0 z-10 flex w-[116px] shrink-0 items-center justify-between gap-1 border-r-2 border-black px-2 text-left text-[13.5px] font-semibold transition-colors duration-150 hover:brightness-95 motion-reduce:transition-none"
+        className="sticky left-0 z-20 flex w-[116px] shrink-0 items-center justify-between gap-1 border-r-2 border-black px-2 text-left text-[13.5px] font-semibold transition-colors duration-150 hover:brightness-95 motion-reduce:transition-none"
         style={{
-          backgroundColor: `${rowColor}22`,
+          background: `linear-gradient(${rowColor}24, ${rowColor}24), #ffffff`,
           borderLeft: `4px solid ${rowColor}`,
         }}
       >
