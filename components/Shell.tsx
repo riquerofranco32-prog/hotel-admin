@@ -1,5 +1,4 @@
 "use client";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -29,6 +28,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { useApp } from "./AppProvider";
+import { HotelBrand } from "./BrandLogo";
 import { Avatar, Empty, HotelLoader, Kbd, ThemeToggle, toast } from "./ui";
 import { alerts, planAutomations, planSize } from "@/lib/automation";
 import { fmtDate, today } from "@/lib/dates";
@@ -136,19 +136,9 @@ function Greeting() {
   );
 }
 
-/** Logo del hotel (public/logo-al-mare.png). Si el archivo no está, muestra ícono + nombre. */
+/** Logotipo vectorial del hotel (adaptable a tema claro/oscuro, sin 404). */
 function HotelLogo({ name }: { name: string }) {
-  const [ok, setOk] = useState(true);
-  if (ok)
-    return <Image src="/logo-al-mare.png" alt={name} width={373} height={128} priority className="h-12 w-auto" onError={() => setOk(false)} unoptimized />;
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <span className="logo-grad flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-accent-fg">
-        <BedDouble size={18} />
-      </span>
-      <span className="display line-clamp-2 text-[12.5px] leading-[1.05] text-fg">{name}</span>
-    </span>
-  );
+  return <HotelBrand name={name} subtitle="Gestión hotelera" compact />;
 }
 
 export function permForPath(path: string): Perm {
@@ -383,6 +373,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     </div>
   );
 
+  const mobileTabs = ALL_NAV.filter((n) => can(n.perm)).slice(0, 4);
+
   return (
     <div className="flex h-screen overflow-hidden">
       <aside className={cls("hidden shrink-0 transition-[width] lg:block", collapsed ? "w-[72px]" : "w-[240px]")}>{sidebar}</aside>
@@ -472,7 +464,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
-        <main ref={mainRef} key={path} onScroll={(e) => setShowTop(e.currentTarget.scrollTop > 600)} className="page-enter min-h-0 flex-1 overflow-auto">
+        <main ref={mainRef} key={path} onScroll={(e) => setShowTop(e.currentTarget.scrollTop > 600)} className="page-enter min-h-0 flex-1 overflow-auto pb-16 lg:pb-0">
           {allowed ? (
             children
           ) : (
@@ -484,12 +476,54 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </div>
           )}
         </main>
+        {/* Barra de navegación rápida inferior en celular */}
+        {mobileTabs.length > 1 && (
+          <nav
+            aria-label="Accesos rápidos"
+            className="glass fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-gray-200/80 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_-12px_rgba(15,18,30,0.2)] lg:hidden"
+          >
+            {mobileTabs.map((n) => {
+              const active = n.href === "/" ? path === "/" : path.startsWith(n.href);
+              const badge = badgeFor(n.perm);
+              return (
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  className={cls(
+                    "relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-semibold transition-colors",
+                    active ? "text-accent" : "text-gray-600 hover:text-fg",
+                  )}
+                >
+                  {active && <span aria-hidden className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-accent" />}
+                  <span className="relative">
+                    <n.icon size={19} aria-hidden />
+                    {badge > 0 && (
+                      <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-fg">
+                        {badge > 99 ? "99+" : badge}
+                      </span>
+                    )}
+                  </span>
+                  <span className="max-w-full truncate leading-tight">{n.label}</span>
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="flex min-h-[56px] w-[62px] shrink-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-semibold text-gray-600 transition-colors hover:text-fg"
+              aria-label="Más secciones"
+            >
+              <MenuIcon size={19} aria-hidden />
+              <span className="leading-tight">Más</span>
+            </button>
+          </nav>
+        )}
         {showTop && (
           <button
             type="button"
             onClick={() => mainRef.current?.scrollTo({ top: 0, behavior: "smooth" })}
             aria-label="Ir arriba"
-            className="ui-pop fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-gray-300 bg-panel text-accent shadow-pop lg:hidden"
+            className="ui-pop fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-4 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-gray-300 bg-panel text-accent shadow-pop lg:hidden"
           >
             <ArrowUp size={20} />
           </button>

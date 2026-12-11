@@ -509,96 +509,104 @@ export default function DashboardPage() {
             : "lg:min-h-0 lg:flex-1",
         )}
       >
-        {/* Barra de controles: una sola línea, chica */}
-        <div className="no-scrollbar flex shrink-0 flex-nowrap items-center gap-1 overflow-x-auto border-b border-gray-100 px-2 py-1.5 [&>*]:shrink-0">
-          <Button
-            size="sm"
-            className="!h-7 !w-7 !px-0"
-            onClick={() => shiftMonth(-1)}
-            aria-label="Mes anterior"
-          >
-            <ChevronLeft size={14} />
-          </Button>
-          <Select
-            value={viewIdx}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              setYear(Math.floor(v / 12));
-              setMonth(v % 12);
-            }}
-            className="!h-7 !w-[128px] !px-2 !text-[12px]"
-            aria-label="Mes y año"
-          >
-            {monthOptions.map((o) => (
-              <option key={o.v} value={o.v}>
-                {o.label}
-              </option>
-            ))}
-          </Select>
-          <Button
-            size="sm"
-            className="!h-7 !w-7 !px-0"
-            onClick={() => shiftMonth(1)}
-            aria-label="Mes siguiente"
-          >
-            <ChevronRight size={14} />
-          </Button>
-          <Button
-            size="sm"
-            className="!h-7 !px-3 !text-[12px]"
-            onClick={() => {
-              setYear(now.getFullYear());
-              setMonth(now.getMonth());
-            }}
-          >
-            Hoy
-          </Button>
-          <Input
-            placeholder="Buscar habitación o nombre"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="!h-7 !w-[130px] 2xl:!w-[200px] !px-2.5 !text-[12px]"
-          />
-          <Select
-            value={floor}
-            onChange={(e) => setFloor(e.target.value)}
-            className="!h-7 !w-[104px] !px-2 !text-[12px]"
-            aria-label="Piso"
-          >
-            <option value="todos">Todos los pisos</option>
-            {floors.map((f) => (
-              <option key={f} value={f}>
-                Piso {f}
-              </option>
-            ))}
-          </Select>
-          <Select
-            value={status}
-            onChange={(e) => setStatus(e.target.value as StatusFilter)}
-            className="!h-7 !w-[138px] !px-2 !text-[12px]"
-            aria-label="Estado de las reservas"
-          >
-            <option value="todos">Todas las reservas</option>
-            <option value="ocupada">Con huéspedes</option>
-            <option value="reservada">Por llegar</option>
-            <option value="proxima">Se van pronto</option>
-            <option value="otros">Sin confirmar o terminadas</option>
-            <option value="mantenimiento">Para limpiar o arreglar</option>
-          </Select>
-          <Button
-            size="sm"
-            className="!h-7 !w-7 !px-0"
-            onClick={() =>
-              setDensity((d) => (d === "normal" ? "compacto" : "normal"))
-            }
-            title={density === "normal" ? "Achicar filas" : "Agrandar filas"}
-            aria-label="Tamaño de las filas"
-          >
-            <Rows3 size={14} />
-          </Button>
+        {/* Barra de controles: 3 grupos visuales claros */}
+        <div className="no-scrollbar flex shrink-0 flex-nowrap items-center gap-1 overflow-x-auto border-b border-gray-200/80 bg-panel-2/40 px-2 py-2 [&>*]:shrink-0">
+          <div className="flex items-center gap-1">
+            <Button
+              size="sm"
+              className="!h-8 !w-8 !px-0"
+              onClick={() => shiftMonth(-1)}
+              aria-label="Mes anterior"
+            >
+              <ChevronLeft size={15} />
+            </Button>
+            <Select
+              value={viewIdx}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setYear(Math.floor(v / 12));
+                setMonth(v % 12);
+              }}
+              className="!h-8 !w-[128px] !px-2 !text-[12.5px] font-semibold"
+              aria-label="Mes y año"
+            >
+              {monthOptions.map((o) => (
+                <option key={o.v} value={o.v}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+            <Button
+              size="sm"
+              className="!h-8 !w-8 !px-0"
+              onClick={() => shiftMonth(1)}
+              aria-label="Mes siguiente"
+            >
+              <ChevronRight size={15} />
+            </Button>
+            <Button
+              size="sm"
+              className="!h-8 !px-2.5 !text-[12.5px]"
+              onClick={() => {
+                setYear(now.getFullYear());
+                setMonth(now.getMonth());
+              }}
+            >
+              Hoy
+            </Button>
+          </div>
+
+          <span aria-hidden className="mx-0.5 h-5 w-px bg-gray-300/80" />
+
+          <div className="flex items-center gap-1">
+            <Input
+              placeholder="Buscar hab. o nombre"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="!h-8 !w-[130px] 2xl:!w-[200px] !px-2.5 !text-[12.5px]"
+            />
+            <Select
+              value={floor}
+              onChange={(e) => setFloor(e.target.value)}
+              className="!h-8 !w-[116px] !px-2 !text-[12.5px]"
+              aria-label="Piso"
+            >
+              <option value="todos">Todos pisos</option>
+              {floors.map((f) => (
+                <option key={f} value={f}>
+                  Piso {f}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={status}
+              onChange={(e) => setStatus(e.target.value as StatusFilter)}
+              className="!h-8 !w-[136px] !px-2 !text-[12.5px]"
+              aria-label="Estado de las reservas"
+            >
+              <option value="todos">Todas las reservas</option>
+              <option value="ocupada">Con huéspedes</option>
+              <option value="reservada">Por llegar</option>
+              <option value="proxima">Se van pronto</option>
+              <option value="otros">Sin confirmar o terminadas</option>
+              <option value="mantenimiento">Para limpiar o arreglar</option>
+            </Select>
+            <Button
+              size="sm"
+              className="!h-8 !w-8 !px-0"
+              onClick={() =>
+                setDensity((d) => (d === "normal" ? "compacto" : "normal"))
+              }
+              title={density === "normal" ? "Achicar filas" : "Agrandar filas"}
+              aria-label="Tamaño de las filas"
+            >
+              <Rows3 size={15} />
+            </Button>
+          </div>
+
           <div className="ml-auto flex items-center gap-1 pl-1">
             <span
-              className="hidden h-7 w-7 cursor-help items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 sm:flex"
+              className="hidden h-8 w-8 cursor-help items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 xl:flex"
               title={
                 canEdit
                   ? "Cómo usarlo: tocá un día vacío para hacer una reserva · tocá una barra de color para ver los datos del huésped · arrastrá una barra para cambiarla de habitación o de fecha."
@@ -606,22 +614,22 @@ export default function DashboardPage() {
               }
               aria-label="Ayuda"
             >
-              <Info size={14} />
+              <Info size={15} />
             </span>
             <Button
               size="sm"
-              className="!h-7 !w-7 !px-0"
+              className="!h-8 !w-8 !px-0"
               onClick={exportCSV}
               title="Exportar reservas del mes (CSV)"
               aria-label="Exportar"
             >
-              <Download size={14} />
+              <Download size={15} />
             </Button>
             {canEdit && (
               <Button
                 variant="primary"
                 size="sm"
-                className="!h-7 !px-3 !text-[12px]"
+                className="!h-8 !px-2.5 !text-[12.5px]"
                 onClick={() => setForm({ open: true, initial: {} })}
               >
                 <Plus size={14} />
@@ -632,13 +640,13 @@ export default function DashboardPage() {
             <Button
               size="sm"
               variant={full ? "secondary" : "primary"}
-              className="!h-7 !px-2.5 !text-[12px]"
+              className="!h-8 !px-2.5 !text-[12.5px]"
               onClick={toggleFull}
               title={full ? "Salir de pantalla completa (Esc)" : "Ver el mapa de habitaciones en pantalla completa"}
               aria-label={full ? "Salir de pantalla completa" : "Ampliar mapa"}
             >
               {full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-              <span className="hidden sm:inline">{full ? "Salir" : "Ampliar mapa"}</span>
+              <span className="hidden 2xl:inline">{full ? "Salir" : "Ampliar mapa"}</span>
             </Button>
           </div>
         </div>
@@ -685,9 +693,9 @@ export default function DashboardPage() {
             className="flex min-h-full flex-col"
             style={{ minWidth: 116 + days * 40 }}
           >
-            <div className="sticky top-0 z-30 shrink-0 border-b-2 border-black bg-white">
+            <div className="sticky top-0 z-30 shrink-0 border-b-2 border-black bg-panel dark:border-neutral-400">
               <div className="flex">
-              <div className="sticky left-0 z-20 flex w-[92px] shrink-0 items-center border-r-2 border-black bg-white px-2 text-[13px] font-semibold sm:w-[116px] sm:px-2.5 sm:text-[14px]">
+              <div className="sticky left-0 z-20 flex w-[92px] shrink-0 items-center border-r-2 border-black bg-panel px-2 text-[13px] font-semibold text-fg dark:border-neutral-400 sm:w-[116px] sm:px-2.5 sm:text-[14px]">
                 Hab.
               </div>
               <div
@@ -701,9 +709,9 @@ export default function DashboardPage() {
                     <div
                       key={d}
                       className={cls(
-                        "flex flex-col items-center border-l-2 border-black py-1.5",
+                        "flex flex-col items-center border-l-2 border-black py-1.5 dark:border-neutral-400",
                         isToday
-                          ? "bg-accent text-accent-fg"
+                          ? "bg-accent text-accent-fg shadow-[inset_0_-3px_0_rgba(255,255,255,0.45)]"
                           : dt.getDay() === 0 || dt.getDay() === 6
                             ? "bg-gray-100"
                             : "",
@@ -712,7 +720,7 @@ export default function DashboardPage() {
                       <span
                         className={cls(
                           "text-[12px] font-medium",
-                          isToday ? "text-accent-fg/80" : "text-gray-600",
+                          isToday ? "text-accent-fg/85" : "text-gray-600",
                         )}
                       >
                         {WEEKDAYS_SHORT[dt.getDay()]}
@@ -726,9 +734,9 @@ export default function DashboardPage() {
               </div>
               </div>
               {totalRooms > 0 && (
-                <div className="flex border-t-2 border-black">
+                <div className="flex border-t-2 border-black dark:border-neutral-400">
                   <div
-                    className="sticky left-0 z-20 flex w-[92px] shrink-0 items-center border-r-2 border-black bg-white px-2 text-[12.5px] font-medium text-gray-700 sm:w-[116px] sm:px-2.5 sm:text-[13.5px]"
+                    className="sticky left-0 z-20 flex w-[92px] shrink-0 items-center border-r-2 border-black bg-panel px-2 text-[12.5px] font-medium text-gray-700 dark:border-neutral-400 sm:w-[116px] sm:px-2.5 sm:text-[13.5px]"
                     title="Habitaciones libres cada día (todo el hotel)"
                   >
                     Libres
@@ -742,7 +750,7 @@ export default function DashboardPage() {
                         key={dayList[i]}
                         title={`${n} ${n === 1 ? "habitación libre" : "habitaciones libres"} de ${totalRooms}`}
                         className={cls(
-                          "flex items-center justify-center border-l-2 border-black py-1 text-[14px] font-semibold tabular-nums",
+                          "flex items-center justify-center border-l-2 border-black py-1 text-[14px] font-semibold tabular-nums dark:border-neutral-400",
                           n === 0
                             ? "bg-red-50 text-red-700"
                             : n <= Math.ceil(totalRooms * 0.25)
@@ -761,43 +769,46 @@ export default function DashboardPage() {
             <div className="flex flex-1 flex-col">
             {floors
               .filter((f) => visibleRooms.some((r) => r.floor === f))
-              .map((f) => (
+              .map((f) => {
+                const floorRooms = visibleRooms.filter((r) => r.floor === f);
+                const floorFree = floorRooms.filter((r) => idx.roomStates.get(r.id) === "lista").length;
+                return (
                 <div
                   key={f}
                   className="flex flex-col"
                   style={{
                     flexGrow: collapsed.has(f)
                       ? 0
-                      : visibleRooms.filter((r) => r.floor === f).length,
+                      : floorRooms.length,
                   }}
                 >
-                  <button
-                    onClick={() =>
-                      setCollapsed((s) => {
-                        const n = new Set(s);
-                        if (n.has(f)) n.delete(f);
-                        else n.add(f);
-                        return n;
-                      })
-                    }
-                    className="sticky left-0 my-0.5 ml-1 flex min-h-[28px] shrink-0 items-center self-start gap-1.5 rounded-md px-2 py-0.5 text-[13px] font-semibold text-gray-800 transition-colors duration-150 hover:bg-gray-100 motion-reduce:transition-none"
-                  >
-                    <ChevronDown
-                      size={14}
-                      className={cls(
-                        "transition duration-150 motion-reduce:transition-none",
-                        collapsed.has(f) && "-rotate-90",
-                      )}
-                    />{" "}
-                    Piso {f}
-                    <span className="text-[14px] font-normal text-gray-600">
-                      ({visibleRooms.filter((r) => r.floor === f).length})
-                    </span>
-                  </button>
+                  <div className="border-b-2 border-black bg-panel-2/80 dark:border-neutral-400">
+                    <button
+                      onClick={() =>
+                        setCollapsed((s) => {
+                          const n = new Set(s);
+                          if (n.has(f)) n.delete(f);
+                          else n.add(f);
+                          return n;
+                        })
+                      }
+                      className="sticky left-0 flex min-h-[30px] items-center gap-2 px-2.5 py-1 text-[12.5px] font-bold tracking-wide text-fg transition-colors duration-150 hover:text-accent motion-reduce:transition-none"
+                    >
+                      <ChevronDown
+                        size={14}
+                        className={cls(
+                          "transition duration-150 motion-reduce:transition-none",
+                          collapsed.has(f) && "-rotate-90",
+                        )}
+                      />
+                      <span className="label-mono">Piso {f}</span>
+                      <span className="rounded-full bg-panel px-2 py-0.5 text-[11.5px] font-semibold tabular-nums text-gray-600 ring-1 ring-inset ring-gray-300/80">
+                        {floorRooms.length} hab. · {floorFree} listas
+                      </span>
+                    </button>
+                  </div>
                   {!collapsed.has(f) &&
-                    visibleRooms
-                      .filter((r) => r.floor === f)
-                      .map((room) => (
+                    floorRooms.map((room) => (
                         <RoomRow
                           key={room.id}
                           room={room}
@@ -828,7 +839,8 @@ export default function DashboardPage() {
                         />
                       ))}
                 </div>
-              ))}
+                );
+              })}
             {visibleRooms.length === 0 && (
               <div className="flex flex-1 flex-col items-center justify-center gap-2 p-10 text-center text-[15px] text-gray-600">
                 <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gray-100 text-gray-500">
@@ -1011,23 +1023,23 @@ const RoomRow = memo(function RoomRow(p: {
 
   return (
     <div
-      className="flex flex-1 border-b-2 border-black"
-      style={{ minHeight: p.rowH, backgroundColor: `${rowColor}12` }}
+      className="flex flex-1 border-b-2 border-black dark:border-neutral-400"
+      style={{ minHeight: p.rowH, backgroundColor: `${rowColor}14` }}
     >
       <button
         type="button"
         onClick={() => p.onOpenRoom(room.id)}
         title={`${room.number} · ${room.type} · Capacidad: ${room.capacity} ${room.capacity === 1 ? "persona" : "personas"} · ${ROOM_STATE_LABEL[p.state]}`}
-        className="sticky left-0 z-20 flex w-[92px] shrink-0 items-center justify-between gap-1 border-r-2 border-black px-1.5 text-left text-[12.5px] font-semibold transition-colors duration-150 hover:brightness-95 motion-reduce:transition-none sm:w-[116px] sm:px-2 sm:text-[13.5px]"
+        className="sticky left-0 z-20 flex w-[92px] shrink-0 items-center justify-between gap-1 border-r-2 border-black px-1.5 text-left text-[12.5px] font-semibold transition-colors duration-150 hover:brightness-95 dark:border-neutral-400 motion-reduce:transition-none sm:w-[116px] sm:px-2 sm:text-[13.5px]"
         style={{
-          background: `linear-gradient(${rowColor}24, ${rowColor}24), #ffffff`,
+          background: `linear-gradient(${rowColor}26, ${rowColor}26), rgb(var(--panel))`,
           borderLeft: `4px solid ${rowColor}`,
         }}
       >
         <span className="flex min-w-0 items-center gap-1">
-          <span className="tabular-nums text-gray-900">{room.number}</span>
+          <span className="tabular-nums text-fg">{room.number}</span>
           <span
-            className="inline-flex items-center gap-0.5 rounded bg-white/80 px-1 py-0.5 text-[11px] font-semibold tabular-nums text-gray-800 ring-1 ring-black/15"
+            className="inline-flex items-center gap-0.5 rounded bg-panel/85 px-1 py-0.5 text-[11px] font-semibold tabular-nums text-fg ring-1 ring-black/15 dark:ring-white/20"
             aria-label={`Capacidad ${room.capacity} ${room.capacity === 1 ? "persona" : "personas"}`}
           >
             {room.capacity === 1 ? <User size={11} aria-hidden /> : <Users size={11} aria-hidden />}
@@ -1036,7 +1048,7 @@ const RoomRow = memo(function RoomRow(p: {
         </span>
         <span className="flex shrink-0 items-center gap-1">
           <span
-            className={cls("h-2.5 w-2.5 rounded-full ring-1 ring-black/20", ROOM_STATE_DOT[p.state])}
+            className={cls("h-2.5 w-2.5 rounded-full ring-1 ring-black/25 dark:ring-white/25", ROOM_STATE_DOT[p.state])}
           />
           {p.blockingDue && <Wrench size={11} className="text-purple-700" />}
         </span>
@@ -1068,12 +1080,12 @@ const RoomRow = memo(function RoomRow(p: {
                 key={d}
                 data-cell=""
                 className={cls(
-                  "border-l-2 border-black",
-                  p.canEdit && "hover:bg-blue-100/70",
+                  "border-l-2 border-black dark:border-neutral-400",
+                  p.canEdit && "hover:bg-accent/15",
                   d === t
-                    ? "bg-accent/15"
+                    ? "bg-accent/15 shadow-[inset_0_0_0_1px_rgb(var(--accent)/0.25)]"
                     : wd === 0 || wd === 6
-                      ? "bg-black/[0.04]"
+                      ? "bg-black/[0.04] dark:bg-white/[0.04]"
                       : "",
                   i >= hatch[0] && i < hatch[1] && "hatch",
                   p.dropDay === d && "!bg-amber-200",
@@ -1120,7 +1132,7 @@ const RoomRow = memo(function RoomRow(p: {
               }
               onMouseLeave={() => showTip(null)}
               className={cls(
-                "absolute bottom-1 top-1 truncate rounded-md px-2.5 text-left font-semibold shadow-sm transition-[filter] duration-150 hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent motion-reduce:transition-none",
+                "absolute bottom-1 top-1 truncate rounded-md px-2.5 text-left font-semibold shadow-sm ring-1 ring-inset ring-black/15 transition-[filter,transform] duration-150 hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent motion-reduce:transition-none",
                 p.compact ? "text-[12px]" : "text-[13.5px]",
                 VISUAL_CLASS[vs],
                 movable && "cursor-grab active:cursor-grabbing",

@@ -1,6 +1,7 @@
 "use client";
-import { MessageCircle, Printer } from "lucide-react";
+import { CalendarDays, MessageCircle, Printer, Users } from "lucide-react";
 import { useApp } from "./AppProvider";
+import { HotelBrand } from "./BrandLogo";
 import { waLink } from "./tasks";
 import { Button, Modal, toast } from "./ui";
 import { fmtDate, fmtDateTime, STAY_CHECKIN_TIME, STAY_CHECKOUT_TIME } from "@/lib/dates";
@@ -108,14 +109,10 @@ export function InvoiceModal({
         {/* En impresión todo va con colores fijos (negro y grises neutros) para que salga bien sobre blanco aunque el panel esté en tema oscuro. */}
         <div className="print-area text-[14.5px] leading-normal text-fg print:text-black sm:text-[15px]">
           <div className="flex flex-col gap-3 border-b-2 border-fg/80 pb-4 print:flex-row print:items-start print:justify-between print:border-black sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0">
-              <div className="break-words text-lg font-bold uppercase leading-tight tracking-[0.14em] sm:text-xl">
-                {settings?.hotelName ?? "Hotel Al Mare"}
-              </div>
-              <div className="label-mono mt-1.5 text-[12px] text-gray-600 print:text-neutral-600 sm:text-[12.5px]">
-                Comprobante de estadía
-              </div>
-            </div>
+            <HotelBrand
+              name={settings?.hotelName ?? "Hotel Al Mare"}
+              subtitle="Comprobante de estadía"
+            />
             <div className="text-left print:ml-auto print:text-right sm:ml-auto sm:text-right">
               <div className="num text-[22px] leading-tight tabular-nums sm:text-[24px]">
                 N° {String(invoice.number).padStart(6, "0")}
@@ -131,22 +128,43 @@ export function InvoiceModal({
             </div>
           </div>
 
-          <div className="my-5 space-y-1.5 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 print:border-neutral-300 print:bg-transparent">
-            <div>
-              Huésped: <b>{invoice.guestName}</b> · Habitación <b>{invoice.roomNumber}</b>
+          <div className="my-5 rounded-xl border border-gray-200 bg-panel-2/60 p-4 print:border-neutral-300 print:bg-transparent">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-gray-200/80 pb-2.5 print:border-neutral-300">
+              <div className="text-[15.5px]">
+                <span className="label-mono mr-2 text-[11.5px] text-gray-600 print:text-neutral-600">Huésped</span>
+                <b className="font-semibold text-fg print:text-black">{invoice.guestName}</b>
+              </div>
+              <span className="num rounded-md border border-gray-300 bg-panel px-2.5 py-0.5 text-[16px] tabular-nums print:border-neutral-400 print:bg-transparent">
+                Hab. {invoice.roomNumber}
+              </span>
             </div>
             {invRes && (
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-gray-700 print:text-neutral-700">
-                <span>
-                  Entrada: <b>{fmtDate(invRes.checkIn)}</b> ({checkInTime} h)
-                </span>
-                <span>
-                  Salida: <b>{fmtDate(invRes.checkOut)}</b> ({checkOutTime} h)
-                </span>
-                <span>
-                  {nights(invRes)} {nights(invRes) === 1 ? "noche" : "noches"} · {invRes.pax}{" "}
-                  {invRes.pax === 1 ? "persona" : "personas"}
-                </span>
+              <div className="mt-3 grid grid-cols-1 gap-2.5 text-[13.5px] min-[440px]:grid-cols-3">
+                <div className="rounded-lg border border-gray-200/80 bg-panel px-3 py-2 print:border-neutral-300 print:bg-transparent">
+                  <div className="label-mono flex items-center gap-1 text-[11px] text-gray-600 print:text-neutral-600">
+                    <CalendarDays size={12} aria-hidden /> Entrada
+                  </div>
+                  <div className="mt-0.5 font-semibold tabular-nums">
+                    {fmtDate(invRes.checkIn)} · {checkInTime} h
+                  </div>
+                </div>
+                <div className="rounded-lg border border-gray-200/80 bg-panel px-3 py-2 print:border-neutral-300 print:bg-transparent">
+                  <div className="label-mono flex items-center gap-1 text-[11px] text-gray-600 print:text-neutral-600">
+                    <CalendarDays size={12} aria-hidden /> Salida
+                  </div>
+                  <div className="mt-0.5 font-semibold tabular-nums">
+                    {fmtDate(invRes.checkOut)} · {checkOutTime} h
+                  </div>
+                </div>
+                <div className="rounded-lg border border-gray-200/80 bg-panel px-3 py-2 print:border-neutral-300 print:bg-transparent">
+                  <div className="label-mono flex items-center gap-1 text-[11px] text-gray-600 print:text-neutral-600">
+                    <Users size={12} aria-hidden /> Estadía
+                  </div>
+                  <div className="mt-0.5 font-semibold tabular-nums">
+                    {nights(invRes)} {nights(invRes) === 1 ? "noche" : "noches"} · {invRes.pax}{" "}
+                    {invRes.pax === 1 ? "persona" : "personas"}
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -177,28 +195,28 @@ export function InvoiceModal({
           </div>
 
           {/* Sin discriminar IVA: se muestra únicamente Total, Abonado / Anticipo y Saldo pendiente */}
-          <div className="mt-5 w-full space-y-2 sm:ml-auto sm:max-w-[300px]">
-            <div className="flex items-baseline justify-between gap-4 border-t-2 border-fg/80 pt-2 font-bold print:border-black">
+          <div className="mt-5 w-full rounded-xl border border-gray-200 bg-panel-2/50 p-4 print:border-neutral-300 print:bg-transparent sm:ml-auto sm:max-w-[320px]">
+            <div className="flex items-baseline justify-between gap-4 font-bold">
               <span className="text-base">Total</span>
               <span className="num text-[24px] leading-none tabular-nums">{money(invoice.total, cur)}</span>
             </div>
             {(paid > 0 || balance > 0) && (
-              <>
+              <div className="mt-2.5 space-y-1.5 border-t border-gray-200 pt-2.5 print:border-neutral-300">
                 <div className="flex justify-between gap-4 text-gray-700 print:text-neutral-700">
                   <span>Abonado / Anticipo</span>
-                  <span className="font-medium tabular-nums text-green-700 print:text-black">
+                  <span className="font-semibold tabular-nums text-green-700 print:text-black">
                     {money(paid, cur)}
                   </span>
                 </div>
-                <div className="flex justify-between gap-4 border-t border-gray-200 pt-1.5 font-semibold print:border-neutral-300">
+                <div className="flex justify-between gap-4 border-t border-dashed border-gray-300 pt-1.5 font-semibold print:border-neutral-400">
                   <span>Saldo pendiente</span>
                   <span
-                    className={`tabular-nums ${balance > 0 ? "text-red-700 print:text-black" : "text-green-700 print:text-black"}`}
+                    className={`num text-[19px] leading-none tabular-nums ${balance > 0 ? "text-red-700 print:text-black" : "text-green-700 print:text-black"}`}
                   >
                     {money(balance, cur)}
                   </span>
                 </div>
-              </>
+              </div>
             )}
           </div>
 

@@ -632,21 +632,24 @@ function HousekeepingMonitor() {
     .sort((a, b) => a.name.localeCompare(b.name));
   const [selectedId, setSelectedId] = useState<string | null>(mucamas[0]?.id ?? null);
 
-  const byMucama = mucamas.map((m) => {
-    const active = data.tasks.filter(
-      (x) => x.status === "en_progreso" && (x.startedBy === m.id || x.assignedTo === m.id),
-    );
-    const pending = data.tasks.filter(
-      (x) => x.status === "pendiente" && x.assignedTo === m.id && x.dueDate <= t,
-    );
-    const doneToday = data.tasks.filter(
-      (x) =>
-        x.status === "completada" &&
-        (x.completedBy === m.id || x.assignedTo === m.id) &&
-        x.completedAt?.slice(0, 10) === t,
-    );
-    return { staff: m, active, pending, doneToday };
-  });
+  const byMucama = mucamas
+    .map((m) => {
+      const active = data.tasks.filter(
+        (x) => x.status === "en_progreso" && (x.startedBy === m.id || x.assignedTo === m.id),
+      );
+      const pending = data.tasks.filter(
+        (x) => x.status === "pendiente" && x.assignedTo === m.id && x.dueDate <= t,
+      );
+      const doneToday = data.tasks.filter(
+        (x) =>
+          x.status === "completada" &&
+          (x.completedBy === m.id || x.assignedTo === m.id) &&
+          x.completedAt?.slice(0, 10) === t,
+      );
+      return { staff: m, active, pending, doneToday };
+    })
+    // Mostrar primero a las mucamas con tarea activa en curso
+    .sort((a, b) => b.active.length - a.active.length || a.staff.name.localeCompare(b.staff.name));
 
   const selected = byMucama.find((x) => x.staff.id === selectedId) ?? byMucama[0] ?? null;
 
@@ -762,8 +765,21 @@ function HousekeepingMonitor() {
                           <Badge className="shrink-0 bg-blue-600 text-white">{TASK_STATUS_LABEL[task.status]}</Badge>
                         </div>
                         {task.checklist.length > 0 && (
-                          <div className="mt-3 text-[13.5px] text-gray-700">
-                            Pasos completados: <b>{doneSteps}</b> de <b>{task.checklist.length}</b>
+                          <div className="mt-3 space-y-1.5">
+                            <div className="flex items-center justify-between text-[13px] text-gray-700">
+                              <span>
+                                Pasos completados: <b>{doneSteps}</b> de <b>{task.checklist.length}</b>
+                              </span>
+                              <span className="font-semibold tabular-nums text-blue-700">
+                                {Math.round((doneSteps / task.checklist.length) * 100)}%
+                              </span>
+                            </div>
+                            <div className="h-2 overflow-hidden rounded-full bg-blue-200/70">
+                              <div
+                                className="h-full rounded-full bg-blue-600 transition-[width] duration-500"
+                                style={{ width: `${(doneSteps / task.checklist.length) * 100}%` }}
+                              />
+                            </div>
                           </div>
                         )}
                       </li>
@@ -1051,32 +1067,45 @@ function Rooms() {
         <div className="grid grid-cols-1 gap-3 p-4 min-[420px]:grid-cols-2 sm:p-5 lg:grid-cols-5">
           {ROOM_TYPES.map((rt) => {
             const currentColor = settings.roomTypeColors?.[rt] || DEFAULT_ROOM_TYPE_COLORS[rt];
+            const currentLabel = ROOM_COLOR_OPTIONS.find((o) => o.value === currentColor)?.label ?? "Personalizado";
             return (
               <div
                 key={rt}
-                className="flex flex-col gap-2 rounded-xl border border-gray-200/80 bg-panel-2/50 p-3"
-                style={{ borderLeft: `5px solid ${currentColor}` }}
+                className="flex flex-col gap-2.5 rounded-xl border border-gray-200/80 p-3 shadow-card transition-colors"
+                style={{
+                  borderLeft: `5px solid ${currentColor}`,
+                  background: `linear-gradient(${currentColor}16, ${currentColor}16), rgb(var(--panel))`,
+                }}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[15px] font-semibold text-fg">{rt}</span>
-                  <span
-                    className="h-5 w-5 rounded-md ring-1 ring-black/20"
-                    style={{ backgroundColor: currentColor }}
-                    aria-hidden
-                  />
+                  <span className="rounded-full bg-panel/90 px-2 py-0.5 text-[11.5px] font-medium text-gray-700 ring-1 ring-black/10">
+                    {currentLabel}
+                  </span>
                 </div>
-                <Select
-                  value={currentColor}
-                  onChange={(e) => setCategoryColor(rt, e.target.value)}
-                  aria-label={`Color para habitaciones ${rt}`}
-                  className="!h-9 !text-[13.5px]"
-                >
-                  {ROOM_COLOR_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </Select>
+                <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Color para habitaciones ${rt}`}>
+                  {ROOM_COLOR_OPTIONS.map((opt) => {
+                    const active = currentColor === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        title={opt.label}
+                        aria-label={`${rt}: ${opt.label}`}
+                        onClick={() => setCategoryColor(rt, opt.value)}
+                        className={cls(
+                          "flex h-7 w-7 items-center justify-center rounded-full text-white transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2",
+                          active ? "scale-105 ring-2 ring-fg ring-offset-2 ring-offset-panel" : "ring-1 ring-black/20",
+                        )}
+                        style={{ backgroundColor: opt.value }}
+                      >
+                        {active && <Check size={14} strokeWidth={3} aria-hidden />}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             );
           })}

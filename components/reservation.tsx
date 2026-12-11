@@ -537,14 +537,38 @@ export function ReservationForm({
                 ))}
               </Select>
             </Field>
-            <div className="hero-card flex flex-col items-start justify-between gap-2 rounded-xl px-4 py-3.5 text-[15px] sm:col-span-2 sm:flex-row sm:items-center sm:gap-3">
-              <span className="label-mono text-[12px] font-medium leading-snug sm:text-[12.5px]">
-                {n} noche{n === 1 ? "" : "s"} ({checkInTime} h → {checkOutTime} h) · Total de la estadía
-                {!editing && depositNum > 0 && ` · Anticipo ${money(depositNum)} · Saldo ${money(saldoEstimado)}`}
-              </span>
-              <b className="num shrink-0 text-[24px] leading-none tabular-nums sm:text-[28px]">
-                <CountUp value={totalEstadia} format={money} duration={400} />
-              </b>
+            <div className="hero-card grid grid-cols-1 gap-3 rounded-xl px-4 py-3.5 text-[15px] sm:col-span-2 sm:grid-cols-3 sm:items-center">
+              <div>
+                <div className="label-mono text-[11.5px] opacity-85">
+                  {n} noche{n === 1 ? "" : "s"} ({checkInTime} → {checkOutTime} h)
+                </div>
+                <div className="num mt-1 text-[24px] leading-none tabular-nums sm:text-[26px]">
+                  <CountUp value={totalEstadia} format={money} duration={350} />
+                </div>
+                <div className="mt-0.5 text-[12.5px] opacity-85">Total de la estadía</div>
+              </div>
+              {!editing && (
+                <>
+                  <div className="border-t border-white/20 pt-2.5 sm:border-l sm:border-t-0 sm:pl-3.5 sm:pt-0">
+                    <div className="label-mono text-[11.5px] opacity-85">Anticipo</div>
+                    <div className="num mt-1 text-[22px] leading-none tabular-nums sm:text-[24px]">
+                      {money(depositNum)}
+                    </div>
+                    <div className="mt-0.5 text-[12.5px] opacity-85">
+                      {depositNum > 0 ? depositMethod : "Sin seña inicial"}
+                    </div>
+                  </div>
+                  <div className="border-t border-white/20 pt-2.5 sm:border-l sm:border-t-0 sm:pl-3.5 sm:pt-0">
+                    <div className="label-mono text-[11.5px] opacity-85">Saldo pendiente</div>
+                    <div className="num mt-1 text-[22px] leading-none tabular-nums sm:text-[24px]">
+                      {money(saldoEstimado)}
+                    </div>
+                    <div className="mt-0.5 text-[12.5px] opacity-85">
+                      {saldoEstimado === 0 && totalEstadia > 0 ? "Estadía saldada" : "A cobrar al huésped"}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
             <Field label="Pedidos especiales o notas" className="sm:col-span-2" hint="Limpieza lo ve y deja la habitación lista antes de que llegue.">
               <Textarea rows={2} value={r.notes ?? ""} onChange={(e) => set({ notes: e.target.value })} />
