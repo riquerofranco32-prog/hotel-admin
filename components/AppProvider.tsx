@@ -18,7 +18,7 @@ import { COLLECTIONS } from "@/lib/types";
 
 const EMPTY: DataState = {
   rooms: [], guests: [], reservations: [], tasks: [], staff: [], charges: [], payments: [],
-  invoices: [], menuItems: [], orders: [], templates: [], messages: [], activity: [], settings: [],
+  invoices: [], expenses: [], menuItems: [], orders: [], templates: [], messages: [], activity: [], settings: [],
 };
 
 /** Índices precalculados: evitan recorrer listas completas en cada render (clave para la fluidez). */

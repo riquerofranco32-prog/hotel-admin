@@ -1,16 +1,16 @@
 "use client";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Banknote, BedDouble, CheckCircle2, CreditCard, FileText, HandCoins, Landmark, Plus, Printer, Receipt, Search, ShoppingBag, Smartphone, Trash2, Users, Wallet } from "lucide-react";
+import { Banknote, BedDouble, CheckCircle2, CreditCard, FileCheck2, FileText, HandCoins, Landmark, Layers, Plus, Printer, Receipt, Search, ShoppingBag, Smartphone, Trash2, Users, Wallet } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { InvoiceModal } from "@/components/invoice";
 import { CountUp, Ring, Sparkline } from "@/components/viz";
 import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Table, Tabs, toast } from "@/components/ui";
 import { fmtDate, fmtDateTime, today } from "@/lib/dates";
-import { cls, CHARGE_LABEL, folio, isActive, money, nights, RES_STATUS_BADGE, RES_STATUS_LABEL } from "@/lib/logic";
+import { cls, CHARGE_LABEL, folio, isActive, money, nights, PAYMENT_METHODS, PAYMENT_STATUS_BADGE, PAYMENT_STATUS_LABEL, RES_STATUS_BADGE, RES_STATUS_LABEL } from "@/lib/logic";
 import type { ChargeCategory, Invoice, PaymentMethod } from "@/lib/types";
 
-const METHODS: PaymentMethod[] = ["Efectivo", "Tarjeta de crédito", "Tarjeta de débito", "Transferencia", "Mercado Pago"];
+const METHODS: PaymentMethod[] = PAYMENT_METHODS;
 
 function balanceText(balance: number, cur: string) {
   if (balance > 0) return `Debe ${money(balance, cur)}`;
@@ -56,7 +56,16 @@ function GradAvatar({ name, size = 40 }: { name: string; size?: number }) {
 }
 
 function MethodIcon({ method, size = 16 }: { method: PaymentMethod; size?: number }) {
-  const Icon = method === "Efectivo" ? Banknote : method === "Transferencia" ? Landmark : method === "Mercado Pago" ? Smartphone : CreditCard;
+  const Icon =
+    method === "Efectivo"
+      ? Banknote
+      : method === "Transferencia"
+        ? Landmark
+        : method === "Mercado Pago"
+          ? Smartphone
+          : method === "Cheque"
+            ? FileCheck2
+            : CreditCard;
   return <Icon size={size} aria-hidden />;
 }
 
@@ -463,14 +472,17 @@ function Folio({ id, onInvoice }: { id: string; onInvoice: (i: Invoice) => void 
   const [pay, setPay] = useState("");
   const [method, setMethod] = useState<PaymentMethod>("Efectivo");
   const [ref, setRef] = useState("");
+  const [combinedMode, setCombinedMode] = useState(false);
+  const [splitAmounts, setSplitAmounts] = useState<Partial<Record<PaymentMethod, string>>>({});
   if (!r) return <Card><Empty icon={Receipt}>No encontramos esta reserva.</Empty></Card>;
   const f = folio(r, idx);
   const canPay = can("registrar_pagos");
   const invoices = data.invoices.filter((i) => i.reservationId === r.id && !i.voided);
-  const pctPaid = f.total > 0 ? clampPct((f.paid / f.total) * 100) : 0;
+  const pctPaid = f.paidPct;
+  const splitSum = METHODS.reduce((s, m) => s + Math.max(0, Number(splitAmounts[m]) || 0), 0);
   const byMethod = METHODS.map((m) => ({ m, total: f.payments.filter((p) => p.method === m).reduce((s, p) => s + p.amount, 0) })).filter((x) => x.total > 0);
   const rawEvents: Omit<TimelineEvent, "balance">[] = [
-    { key: "hospedaje", date: r.checkIn, kind: "hospedaje", label: `Hospedaje · ${nights(r)} noches × ${money(r.rate, cur)}`, amount: f.lodging },
+    { key: "hospedaje", date: r.checkIn, kind: "hospedaje", label: `Hospedaje · ${nights(r)} noches${f.discountAmount > 0 ? ` (desc. ${f.discountPct}% aplicado)` : ` × ${money(r.rate, cur)}`}`, amount: f.lodging },
     ...f.charges.map((c) => ({ key: c.id, date: c.date, kind: "gasto" as const, label: c.description, note: CHARGE_LABEL[c.category], amount: c.amount })),
     ...f.payments.map((p) => ({ key: p.id, date: p.date, kind: "pago" as const, label: `Pago · ${p.method}`, note: p.reference, amount: p.amount })),
   ];
@@ -487,7 +499,9 @@ function Folio({ id, onInvoice }: { id: string; onInvoice: (i: Invoice) => void 
     <Card
       title={
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {r.guestName} · Hab. {room(r.roomId)} <Badge className={RES_STATUS_BADGE[r.status]}>{RES_STATUS_LABEL[r.status]}</Badge>
+          {r.guestName} · Hab. {room(r.roomId)}
+          <Badge className={RES_STATUS_BADGE[r.status]}>{RES_STATUS_LABEL[r.status]}</Badge>
+          <Badge className={PAYMENT_STATUS_BADGE[f.paymentStatus]}>{PAYMENT_STATUS_LABEL[f.paymentStatus]}</Badge>
         </span>
       }
       actions={
@@ -556,12 +570,23 @@ function Folio({ id, onInvoice }: { id: string; onInvoice: (i: Invoice) => void 
           <tr>
             <td className="whitespace-nowrap px-4 py-2.5 text-[14.5px] tabular-nums text-gray-700">{fmtDate(r.checkIn)}</td>
             <td className="min-w-[180px] px-4 py-2.5 text-[15px] font-medium">
-              Hospedaje · {nights(r)} noches × {money(r.rate, cur)}
+              Hospedaje · {nights(r)} noches{r.seasonSummary ? ` · ${r.seasonSummary}` : ` × ${money(r.rate, cur)}`}
             </td>
             <td className="whitespace-nowrap px-4 py-2.5 text-[14.5px] text-gray-600">Hospedaje</td>
-            <td className="num whitespace-nowrap px-4 py-2.5 text-right text-[17px] tabular-nums">{money(f.lodging, cur)}</td>
+            <td className="num whitespace-nowrap px-4 py-2.5 text-right text-[17px] tabular-nums">{money(f.baseLodging, cur)}</td>
             <td />
           </tr>
+          {f.discountAmount > 0 && (
+            <tr className="bg-green-50/60">
+              <td className="whitespace-nowrap px-4 py-2.5 text-[14.5px] tabular-nums text-gray-700">{fmtDate(r.checkIn)}</td>
+              <td className="min-w-[180px] px-4 py-2.5 text-[15px] font-medium text-green-700">
+                Descuento aplicado ({f.discountPct}%)
+              </td>
+              <td className="whitespace-nowrap px-4 py-2.5 text-[14.5px] text-green-700">Descuento</td>
+              <td className="num whitespace-nowrap px-4 py-2.5 text-right text-[17px] tabular-nums text-green-700">− {money(f.discountAmount, cur)}</td>
+              <td />
+            </tr>
+          )}
           {f.charges.map((c) => (
             <tr key={c.id}>
               <td className="whitespace-nowrap px-4 py-2.5 text-[14.5px] tabular-nums text-gray-700">{fmtDate(c.date)}</td>
@@ -633,31 +658,105 @@ function Folio({ id, onInvoice }: { id: string; onInvoice: (i: Invoice) => void 
             ))}
             {f.payments.length === 0 && <li className="px-4 py-5 text-center text-gray-600">Todavía no pagó nada.</li>}
           </ul>
-          {canPay && <form
-            className="mt-3 grid grid-cols-2 items-end gap-3 rounded-xl border border-gray-200/80 bg-panel-2/60 p-4 sm:flex sm:flex-wrap"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const a = Number(pay);
-              if (!a) return toast("Escribí cuánto pagó", "error");
-              if (!confirm(`¿Anotar un pago de ${money(a, cur)} (${method})?`)) return;
-              actions.addPayment({ reservationId: r.id, amount: a, method, date: t, reference: ref || undefined });
-              toast(`Listo ✔ Se anotó el pago de ${money(a, cur)}`);
-              setPay("");
-              setRef("");
-            }}
-          >
-            <Field label="Anotar un pago: ¿cuánto pagó?" className="col-span-2 sm:col-span-1"><Input type="number" className="w-full text-right text-[15px] tabular-nums sm:w-[150px]" value={pay} onChange={(e) => setPay(e.target.value)} /></Field>
-            <Field label="Cómo pagó" className="col-span-2 sm:col-span-1">
-              <Select className="text-[15px]" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-                {METHODS.map((m) => <option key={m}>{m}</option>)}
-              </Select>
-            </Field>
-            <Field label="Nota (opcional)" className="col-span-2 min-w-[120px] flex-1"><Input className="text-[15px]" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Ej: número de comprobante" /></Field>
-            {f.balance > 0 && (
-              <Button type="button" variant="ghost" className="col-span-2 px-3" onClick={() => setPay(String(Math.round(f.balance)))}>Poner lo que debe</Button>
-            )}
-            <Button type="submit" variant="success" className="col-span-2"><CheckCircle2 size={15} aria-hidden /> Anotar pago</Button>
-          </form>}
+          {canPay && (
+            <div className="mt-3 space-y-3 rounded-xl border border-gray-200/80 bg-panel-2/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[14px] font-semibold text-fg">Registrar cobro</span>
+                <button
+                  type="button"
+                  onClick={() => setCombinedMode((v) => !v)}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-[13.5px] font-semibold text-accent transition-colors hover:bg-accent/10"
+                >
+                  <Layers size={15} aria-hidden />
+                  {combinedMode ? "Volver a un solo medio" : "Pago combinado (varios medios)"}
+                </button>
+              </div>
+              {!combinedMode ? (
+                <form
+                  className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const a = Number(pay);
+                    if (!a || a <= 0) return toast("Escribí cuánto pagó", "error");
+                    if (a > f.balance) {
+                      const extra = a - Math.max(0, f.balance);
+                      if (!confirm(`El importe (${money(a, cur)}) supera el saldo pendiente (${money(Math.max(0, f.balance), cur)}). Quedará un saldo a favor de ${money(extra, cur)}.\n\n¿Confirmás registrar este anticipo / saldo a favor?`)) return;
+                    } else if (!confirm(`¿Anotar un pago de ${money(a, cur)} (${method})?`)) {
+                      return;
+                    }
+                    actions.addPayment({ reservationId: r.id, amount: a, method, date: t, reference: ref || undefined });
+                    toast(`Listo ✔ Se anotó el pago de ${money(a, cur)}`);
+                    setPay("");
+                    setRef("");
+                  }}
+                >
+                  <Field label="¿Cuánto pagó?" className="col-span-2 sm:col-span-1"><Input type="number" min={0} className="w-full text-right text-[15px] tabular-nums sm:w-[150px]" value={pay} onChange={(e) => setPay(e.target.value)} /></Field>
+                  <Field label="Medio de pago" className="col-span-2 sm:col-span-1">
+                    <Select className="text-[15px]" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
+                      {METHODS.map((m) => <option key={m}>{m}</option>)}
+                    </Select>
+                  </Field>
+                  <Field label="Nota (opcional)" className="col-span-2 min-w-[120px] flex-1"><Input className="text-[15px]" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Ej: N° comprobante / cheque" /></Field>
+                  {f.balance > 0 && (
+                    <Button type="button" variant="ghost" className="col-span-2 px-3" onClick={() => setPay(String(Math.round(f.balance)))}>Poner lo que debe</Button>
+                  )}
+                  <Button type="submit" variant="success" className="col-span-2"><CheckCircle2 size={15} aria-hidden /> Anotar pago</Button>
+                </form>
+              ) : (
+                <form
+                  className="space-y-3"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (splitSum <= 0) return toast("Ingresá al menos un importe en algún medio de pago", "error");
+                    if (splitSum > f.balance) {
+                      const extra = splitSum - Math.max(0, f.balance);
+                      if (!confirm(`El pago combinado (${money(splitSum, cur)}) supera el saldo pendiente (${money(Math.max(0, f.balance), cur)}). Quedará un saldo a favor de ${money(extra, cur)}.\n\n¿Confirmás?`)) return;
+                    } else if (!confirm(`¿Registrar pago combinado por un total de ${money(splitSum, cur)}?`)) {
+                      return;
+                    }
+                    const items = METHODS.map((m) => ({
+                      reservationId: r.id,
+                      amount: Math.max(0, Number(splitAmounts[m]) || 0),
+                      method: m,
+                      date: t,
+                      reference: ref || "Pago combinado",
+                    })).filter((x) => x.amount > 0);
+                    await actions.addPayments(items);
+                    toast(`Listo ✔ Se registró el pago combinado por ${money(splitSum, cur)}`);
+                    setSplitAmounts({});
+                    setRef("");
+                    setCombinedMode(false);
+                  }}
+                >
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {METHODS.map((m) => (
+                      <Field key={m} label={m}>
+                        <Input
+                          type="number"
+                          min={0}
+                          placeholder="0"
+                          className="text-right tabular-nums"
+                          value={splitAmounts[m] ?? ""}
+                          onChange={(e) => setSplitAmounts((prev) => ({ ...prev, [m]: e.target.value }))}
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-panel px-3.5 py-2.5 text-[14.5px]">
+                    <div className="space-y-0.5">
+                      <div>Total a registrar: <b className="num text-[18px] tabular-nums text-green-700">{money(splitSum, cur)}</b></div>
+                      <div className="text-[13px] text-gray-600">
+                        Saldo resultante: <b className="tabular-nums">{balanceText(f.balance - splitSum, cur)}</b>
+                      </div>
+                    </div>
+                    <Button type="submit" variant="success" disabled={splitSum <= 0}>
+                      <CheckCircle2 size={15} aria-hidden /> Registrar pago combinado
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
         </div>
 
         {invoices.length > 0 && (

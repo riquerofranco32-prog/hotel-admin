@@ -46,10 +46,12 @@ import { fmtDateTime, fmtTimeAgo, nowISO, today } from "@/lib/dates";
 import { fb } from "@/lib/firebase";
 import {
   ALL_ROLES,
+  activeSeason,
   cls,
   DEFAULT_PERMISSIONS,
   DEFAULT_ROOM_TYPE_COLORS,
   money,
+  normalizeRoomCategory,
   PERM_CEILING,
   PERM_INFO,
   permsFor,
@@ -61,12 +63,16 @@ import {
   ROOM_TYPES,
   roomColor,
   roomState,
+  roomTariffForDate,
+  seasonLabel,
+  TARIFF_CATEGORIES,
+  tariffsOf,
   TASK_STATUS_LABEL,
   TASK_TYPE_LABEL,
   uid,
 } from "@/lib/logic";
 import { DEFAULT_SETTINGS } from "@/lib/seed";
-import type { Perm, Role, Room, RoomType, Settings, Staff } from "@/lib/types";
+import type { Perm, Role, Room, RoomType, Season, SeasonMode, Settings, Staff, TariffCategory, TariffConfig } from "@/lib/types";
 
 const TOUCH = "min-h-[44px] sm:min-h-0";
 const STYLES = `
@@ -1025,6 +1031,39 @@ function Rooms() {
   const [edit, setEdit] = useState<Partial<Room> | null>(null);
   const settings = data.settings[0] ?? DEFAULT_SETTINGS;
   const cur = settings.currency ?? "$";
+  const t = today();
+  const [tariffDraft, setTariffDraft] = useState<TariffConfig>(() => tariffsOf(settings));
+  const currentSeason = activeSeason(t, { ...settings, tariffs: tariffDraft });
+
+  async function saveTariffs(next: TariffConfig = tariffDraft) {
+    await actions.saveSettings({
+      ...settings,
+      tariffs: next,
+    });
+    toast("Tarifas y temporada actualizadas ✔ (las reservas confirmadas mantienen su precio)");
+  }
+
+  async function setSeasonMode(mode: SeasonMode) {
+    const next: TariffConfig = { ...tariffDraft, mode };
+    setTariffDraft(next);
+    await saveTariffs(next);
+  }
+
+  async function setManualSeason(manualSeason: Season) {
+    const next: TariffConfig = { ...tariffDraft, mode: "manual", manualSeason };
+    setTariffDraft(next);
+    await saveTariffs(next);
+  }
+
+  function updateCatRate(cat: TariffCategory, season: Season, val: number) {
+    setTariffDraft((prev) => ({
+      ...prev,
+      rates: {
+        ...prev.rates,
+        [cat]: { ...prev.rates[cat], [season]: Math.max(0, val || 0) },
+      },
+    }));
+  }
 
   async function setCategoryColor(type: RoomType, color: string) {
     await actions.saveSettings({
@@ -1044,11 +1083,14 @@ function Rooms() {
     const number = edit.number.trim();
     if (data.rooms.some((r) => r.number === number && r.id !== edit.id))
       return toast("Ya hay una habitación con ese número", "error");
+    const type = (edit.type ?? "Doble") as RoomType;
+    const cat = normalizeRoomCategory(type);
+    const defaultRate = tariffDraft.rates[cat]?.[currentSeason] ?? 65000;
     await actions.saveRoom({
-      type: "Doble",
+      type,
       capacity: 2,
-      rate: 60000,
       ...edit,
+      rate: Number(edit.rate) || defaultRate,
       color: edit.color || undefined,
       id: edit.id ?? `room_${number}`,
       number,
@@ -1060,6 +1102,131 @@ function Rooms() {
 
   return (
     <div className="space-y-4">
+      {/* Sección Tarifas y Temporadas */}
+      <Card
+        icon={Building2}
+        title="Tarifas y temporadas"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              dot={false}
+              className={
+                currentSeason === "alta"
+                  ? "bg-amber-100 text-amber-800 ring-amber-200"
+                  : "bg-blue-50 text-blue-700 ring-blue-200"
+              }
+            >
+              {tariffDraft.mode === "auto" ? "Modo Automático" : "Modo Manual"} · {seasonLabel(currentSeason)}
+            </Badge>
+            <Button variant="primary" size="sm" onClick={() => saveTariffs()}>
+              Guardar tarifas
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4 p-4 sm:p-5">
+          <div className="flex flex-col gap-3 rounded-xl border border-gray-200/80 bg-panel-2/60 p-3.5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-0.5 text-[14px]">
+              <div className="font-semibold text-fg">Selección de temporada</div>
+              <div className="text-gray-600">
+                Calendario automático: <b>Temporada Alta</b> del 26 de diciembre al 28 de febrero · <b>Temporada Baja</b> del 1 de marzo al 25 de diciembre.
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="group" aria-label="Modo de temporada" className="inline-flex rounded-xl border border-gray-200 bg-panel p-1">
+                <button
+                  type="button"
+                  onClick={() => setSeasonMode("auto")}
+                  aria-pressed={tariffDraft.mode === "auto"}
+                  className={cls(
+                    "min-h-[36px] rounded-lg px-3 text-[13.5px] font-semibold transition-colors",
+                    tariffDraft.mode === "auto" ? "bg-accent text-accent-fg shadow-sm" : "text-gray-700 hover:bg-gray-100",
+                  )}
+                >
+                  Automático
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSeasonMode("manual")}
+                  aria-pressed={tariffDraft.mode === "manual"}
+                  className={cls(
+                    "min-h-[36px] rounded-lg px-3 text-[13.5px] font-semibold transition-colors",
+                    tariffDraft.mode === "manual" ? "bg-accent text-accent-fg shadow-sm" : "text-gray-700 hover:bg-gray-100",
+                  )}
+                >
+                  Manual
+                </button>
+              </div>
+              {tariffDraft.mode === "manual" && (
+                <div role="group" aria-label="Temporada manual" className="inline-flex rounded-xl border border-amber-300 bg-amber-50 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setManualSeason("baja")}
+                    aria-pressed={tariffDraft.manualSeason === "baja"}
+                    className={cls(
+                      "min-h-[36px] rounded-lg px-3 text-[13.5px] font-semibold transition-colors",
+                      tariffDraft.manualSeason === "baja" ? "bg-blue-600 text-white shadow-sm" : "text-gray-700 hover:bg-amber-100",
+                    )}
+                  >
+                    Temp. Baja
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setManualSeason("alta")}
+                    aria-pressed={tariffDraft.manualSeason === "alta"}
+                    className={cls(
+                      "min-h-[36px] rounded-lg px-3 text-[13.5px] font-semibold transition-colors",
+                      tariffDraft.manualSeason === "alta" ? "bg-amber-600 text-white shadow-sm" : "text-gray-700 hover:bg-amber-100",
+                    )}
+                  >
+                    Temp. Alta
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-gray-200/80">
+            <Table head={["Categoría", "Temporada baja (01/03 – 25/12)", "Temporada alta (26/12 – 28/02)", "Tarifa vigente hoy"]}>
+              {TARIFF_CATEGORIES.map((cat) => {
+                const row = tariffDraft.rates[cat];
+                const vig = row[currentSeason];
+                return (
+                  <tr key={cat}>
+                    <td className="px-4 py-2.5 font-semibold text-fg">{cat}</td>
+                    <td className="px-4 py-2">
+                      <Input
+                        type="number"
+                        min={0}
+                        className="w-[150px] text-right tabular-nums"
+                        value={row.baja}
+                        onChange={(e) => updateCatRate(cat, "baja", Number(e.target.value))}
+                        aria-label={`Tarifa temporada baja ${cat}`}
+                      />
+                    </td>
+                    <td className="px-4 py-2">
+                      <Input
+                        type="number"
+                        min={0}
+                        className="w-[150px] text-right tabular-nums"
+                        value={row.alta}
+                        onChange={(e) => updateCatRate(cat, "alta", Number(e.target.value))}
+                        aria-label={`Tarifa temporada alta ${cat}`}
+                      />
+                    </td>
+                    <td className="num whitespace-nowrap px-4 py-2.5 text-[17px] tabular-nums text-accent">
+                      {money(vig, cur)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </Table>
+          </div>
+          <p className="text-[13px] text-gray-600">
+            Cada habitación toma automáticamente la tarifa de su categoría y temporada vigente. Los cambios de tarifas no modifican retroactivamente las reservas ya confirmadas.
+          </p>
+        </div>
+      </Card>
       <Card
         icon={Palette}
         title="Colores por categoría en Inicio (sin rojo)"
@@ -1164,7 +1331,7 @@ function Rooms() {
                 </td>
                 <td className="px-4 py-2.5 tabular-nums">{r.capacity}</td>
                 <td className="whitespace-nowrap px-4 py-2.5 font-semibold tabular-nums text-fg">
-                  {money(r.rate, cur)}
+                  {money(roomTariffForDate(r, t, settings), cur)}
                 </td>
                 <td className="px-4 py-2.5">
                   <Badge className={ROOM_STATE_CLASS[st]}>
@@ -1491,6 +1658,7 @@ function DataTab() {
     ["Cobros cargados", data.charges.length],
     ["Pagos", data.payments.length],
     ["Facturas", data.invoices.length],
+    ["Gastos", (data.expenses ?? []).length],
     ["Pedidos", data.orders.length],
     ["Mensajes", data.messages.length],
     ["Movimientos anotados", data.activity.length],

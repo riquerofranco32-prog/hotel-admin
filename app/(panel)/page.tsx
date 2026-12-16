@@ -74,6 +74,7 @@ import {
   ROOM_STATE_LABEL,
   ROOM_TYPES,
   roomColor,
+  roomTariffForDate,
   TASK_STATUS_LABEL,
   VISUAL_CLASS,
   VISUAL_DOT,
@@ -1457,9 +1458,9 @@ function RoomDetailDrawer({
           </div>
           <div className="rounded-lg border border-gray-200/80 bg-panel-2/60 px-3 py-2.5">
             <dt className="label-mono flex items-center gap-1.5 text-[12px] text-gray-600">
-              <DollarSign size={14} aria-hidden /> Tarifa por noche
+              <DollarSign size={14} aria-hidden /> Tarifa vigente hoy
             </dt>
-            <dd className="mt-1 font-semibold tabular-nums text-fg">{money(room.rate, cur)}</dd>
+            <dd className="mt-1 font-semibold tabular-nums text-fg">{money(roomTariffForDate(room, t, settings), cur)}</dd>
           </div>
           <div className="rounded-lg border border-gray-200/80 bg-panel-2/60 px-3 py-2.5">
             <dt className="label-mono text-[12px] text-gray-600">Disponibilidad</dt>

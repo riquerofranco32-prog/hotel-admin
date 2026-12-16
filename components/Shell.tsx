@@ -19,6 +19,7 @@ import {
   LogOut,
   Menu as MenuIcon,
   MessageCircle,
+  ReceiptText,
   Search,
   Sparkles,
   ShieldCheck,
@@ -60,6 +61,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: "Gestión",
     items: [
       { href: "/facturacion", label: "Cobros y facturas", icon: DollarSign, perm: "facturacion" },
+      { href: "/gastos", label: "Gastos", icon: ReceiptText, perm: "gastos" },
       { href: "/finanzas", label: "Plata y resultados", icon: BarChart3, perm: "finanzas" },
       { href: "/automatizaciones", label: "Automatizaciones", icon: Workflow, perm: "automatizaciones" },
       { href: "/administradores", label: "Administradores", icon: ShieldCheck, perm: "administradores" },
@@ -89,6 +91,7 @@ const QUICK_ACTIONS: { label: string; sub: string; href: string; perm: Perm; ico
   { label: "Ir a Mi trabajo de hoy", sub: "Tus tareas pendientes", href: "/mi-jornada", perm: "mi_jornada", icon: ClipboardCheck },
   { label: "Ir a Limpieza y arreglos", sub: "Tareas de las habitaciones", href: "/mantenimiento", perm: "mantenimiento", icon: Wrench },
   { label: "Ir a Cobros y facturas", sub: "Cobros pendientes y facturas", href: "/facturacion", perm: "facturacion", icon: DollarSign },
+  { label: "Ir a Gastos", sub: "Cargar egresos y comprobantes", href: "/gastos", perm: "gastos", icon: ReceiptText },
 ];
 
 /** Hora y fecha cortas (se actualiza cada 30 s sin tocar el resto de la barra). */

@@ -5,8 +5,12 @@ import type {
   AutomationConfig,
   Charge,
   Payment,
+  PaymentMethod,
+  PaymentStatus,
   ChargeCategory,
   CollectionName,
+  ExpenseCategory,
+  ExpenseVoucherType,
   Perm,
   Settings,
   DataState,
@@ -17,6 +21,9 @@ import type {
   Room,
   RoomState,
   RoomType,
+  Season,
+  TariffCategory,
+  TariffConfig,
   Task,
   TaskStatus,
   TaskTrigger,
@@ -233,6 +240,7 @@ export const PERM_INFO: Record<
   menus: { label: "Comidas y pedidos a la habitación", group: "Secciones" },
   whatsapp: { label: "WhatsApp", group: "Secciones" },
   facturacion: { label: "Cobros y facturas", group: "Secciones" },
+  gastos: { label: "Gastos", group: "Secciones" },
   finanzas: { label: "Plata y resultados", group: "Secciones" },
   automatizaciones: { label: "Automatizaciones", group: "Secciones" },
   administradores: { label: "Administración (personal y datos del hotel)", group: "Secciones" },
@@ -265,7 +273,9 @@ export const DEFAULT_PERMISSIONS: Record<Role, Perm[]> = {
     "menus",
     "whatsapp",
     "facturacion",
+    "gastos",
     "finanzas",
+    "administradores",
     "ver_montos",
     "editar_reservas",
     "gestionar_tareas",
@@ -281,6 +291,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Perm[]> = {
     "menus",
     "whatsapp",
     "facturacion",
+    "gastos",
     "ver_montos",
     "editar_reservas",
     "gestionar_tareas",
@@ -400,14 +411,31 @@ export function nights(r: Pick<Reservation, "checkIn" | "checkOut">) {
 
 // ================== Colores configurables por categoría / habitación (sin rojo) ==================
 
-export const ROOM_TYPES: RoomType[] = ["Simple", "Doble", "Triple", "Suite", "Familiar"];
+export const TARIFF_CATEGORIES: TariffCategory[] = [
+  "Doble",
+  "Triple",
+  "Cuádruple",
+  "Quíntuple",
+  "Departamento",
+];
+
+export const ROOM_TYPES: RoomType[] = [
+  "Doble",
+  "Triple",
+  "Cuádruple",
+  "Quíntuple",
+  "Departamento",
+];
 
 export const DEFAULT_ROOM_TYPE_COLORS: Record<RoomType, string> = {
-  Simple: "#10b981", // Esmeralda
+  Simple: "#10b981", // Esmeralda (legado)
   Doble: "#2563eb", // Azul
   Triple: "#7c3aed", // Violeta
-  Suite: "#d97706", // Ámbar
-  Familiar: "#0d9488", // Turquesa
+  Cuádruple: "#0284c7", // Celeste
+  Quíntuple: "#0d9488", // Turquesa
+  Departamento: "#d97706", // Ámbar
+  Suite: "#d97706", // Ámbar (legado)
+  Familiar: "#0d9488", // Turquesa (legado)
 };
 
 export const ROOM_COLOR_OPTIONS: { value: string; label: string }[] = [
@@ -423,8 +451,163 @@ export const ROOM_COLOR_OPTIONS: { value: string; label: string }[] = [
 ];
 
 export function roomColor(room: Pick<Room, "type" | "color">, settings?: Settings): string {
-  return room.color || settings?.roomTypeColors?.[room.type] || DEFAULT_ROOM_TYPE_COLORS[room.type] || "#2563eb";
+  const cat = normalizeRoomCategory(room.type);
+  return (
+    room.color ||
+    settings?.roomTypeColors?.[room.type] ||
+    settings?.roomTypeColors?.[cat] ||
+    DEFAULT_ROOM_TYPE_COLORS[room.type] ||
+    DEFAULT_ROOM_TYPE_COLORS[cat] ||
+    "#2563eb"
+  );
 }
+
+// ================== Tarifas y temporadas ==================
+
+export const DEFAULT_TARIFFS: TariffConfig = {
+  mode: "auto",
+  manualSeason: "baja",
+  rates: {
+    Doble: { baja: 65000, alta: 95000 },
+    Triple: { baja: 78000, alta: 115000 },
+    Cuádruple: { baja: 92000, alta: 135000 },
+    Quíntuple: { baja: 105000, alta: 155000 },
+    Departamento: { baja: 125000, alta: 185000 },
+  },
+};
+
+export function normalizeRoomCategory(type: RoomType): TariffCategory {
+  if (type === "Doble" || type === "Triple" || type === "Cuádruple" || type === "Quíntuple" || type === "Departamento") {
+    return type;
+  }
+  if (type === "Simple") return "Doble";
+  if (type === "Suite") return "Departamento";
+  return "Quíntuple"; // Familiar
+}
+
+export function tariffsOf(settings?: Settings): TariffConfig {
+  const t = settings?.tariffs;
+  return {
+    mode: t?.mode ?? DEFAULT_TARIFFS.mode,
+    manualSeason: t?.manualSeason ?? DEFAULT_TARIFFS.manualSeason,
+    rates: {
+      Doble: t?.rates?.Doble ?? DEFAULT_TARIFFS.rates.Doble,
+      Triple: t?.rates?.Triple ?? DEFAULT_TARIFFS.rates.Triple,
+      Cuádruple: t?.rates?.Cuádruple ?? DEFAULT_TARIFFS.rates.Cuádruple,
+      Quíntuple: t?.rates?.Quíntuple ?? DEFAULT_TARIFFS.rates.Quíntuple,
+      Departamento: t?.rates?.Departamento ?? DEFAULT_TARIFFS.rates.Departamento,
+    },
+  };
+}
+
+/**
+ * Calendario automático de temporada (aplica todos los años):
+ *  - Alta: del 26 de diciembre al 28/29 de febrero, inclusive.
+ *  - Baja: del 1 de marzo al 25 de diciembre, inclusive.
+ */
+export function seasonForDate(dateISO: string): Season {
+  const [, mm, dd] = dateISO.slice(0, 10).split("-").map(Number);
+  if ((mm === 12 && dd >= 26) || mm === 1 || mm === 2) return "alta";
+  return "baja";
+}
+
+/** Temporada efectiva para una fecha, respetando modo automático o manual. */
+export function activeSeason(dateISO: string = today(), settings?: Settings): Season {
+  const cfg = tariffsOf(settings);
+  return cfg.mode === "manual" ? cfg.manualSeason : seasonForDate(dateISO);
+}
+
+export function seasonLabel(s: Season): string {
+  return s === "alta" ? "Temporada Alta" : "Temporada Baja";
+}
+
+/** Tarifa de una habitación para una fecha específica según su categoría y la tabla central. */
+export function roomTariffForDate(room: Pick<Room, "type" | "rate">, dateISO: string = today(), settings?: Settings): number {
+  const cfg = tariffsOf(settings);
+  const cat = normalizeRoomCategory(room.type);
+  const s = activeSeason(dateISO, settings);
+  return cfg.rates[cat]?.[s] ?? room.rate;
+}
+
+/**
+ * Calcula el precio de una estadía noche por noche (si cruza cambio de temporada, aplica cada tarifa a su noche).
+ * Ejemplo: 24/12 al 30/12 -> 24 y 25 en Temp. Baja, 26 al 29 en Temp. Alta.
+ */
+export function calculateStayPricing(
+  room: Pick<Room, "type" | "rate">,
+  checkIn: string,
+  checkOut: string,
+  settings?: Settings,
+) {
+  const n = stayNights(checkIn, checkOut);
+  const cfg = tariffsOf(settings);
+  const cat = normalizeRoomCategory(room.type);
+  let baseTotal = 0;
+  let bajaNights = 0;
+  let altaNights = 0;
+  for (let i = 0; i < n; i++) {
+    const d = addDays(checkIn, i);
+    const s = activeSeason(d, settings);
+    const nightly = cfg.rates[cat]?.[s] ?? room.rate;
+    baseTotal += nightly;
+    if (s === "alta") altaNights++;
+    else bajaNights++;
+  }
+  const effectiveRate = Math.round(baseTotal / n);
+  const summaryParts: string[] = [];
+  if (bajaNights > 0) summaryParts.push(`${bajaNights} ${bajaNights === 1 ? "noche" : "noches"} Temp. Baja`);
+  if (altaNights > 0) summaryParts.push(`${altaNights} ${altaNights === 1 ? "noche" : "noches"} Temp. Alta`);
+  return {
+    nights: n,
+    baseTotal,
+    effectiveRate,
+    bajaNights,
+    altaNights,
+    mixed: bajaNights > 0 && altaNights > 0,
+    seasonSummary: summaryParts.join(" + "),
+  };
+}
+
+// ================== Medios de pago, estado de pago y Gastos ==================
+
+export const PAYMENT_METHODS: PaymentMethod[] = [
+  "Efectivo",
+  "Transferencia",
+  "Tarjeta de crédito",
+  "Tarjeta de débito",
+  "Cheque",
+  "Mercado Pago",
+];
+
+export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
+  pendiente: "Pago pendiente",
+  parcial: "Pago parcial",
+  pagado: "Pagado",
+  a_favor: "Saldo a favor",
+};
+
+export const PAYMENT_STATUS_BADGE: Record<PaymentStatus, string> = {
+  pendiente: "bg-red-50 text-red-700 ring-red-200",
+  parcial: "bg-amber-50 text-amber-800 ring-amber-200",
+  pagado: "bg-green-50 text-green-700 ring-green-200",
+  a_favor: "bg-blue-50 text-blue-700 ring-blue-200",
+};
+
+export const DEFAULT_EXPENSE_CATEGORIES: ExpenseCategory[] = [
+  "Servicios",
+  "Compras",
+  "Limpieza",
+  "Mantenimiento",
+  "Insumos",
+  "Otros",
+];
+
+export const EXPENSE_VOUCHER_TYPES: ExpenseVoucherType[] = [
+  "Factura A",
+  "Factura B",
+  "Factura C",
+  "Sin factura",
+];
 
 // ================== Estado operativo de habitaciones ==================
 
@@ -480,9 +663,15 @@ type FolioSource =
       paymentsByRes: Map<string, Payment[]>;
     };
 
-/** Cuenta de la reserva. Acepta los índices del AppProvider (rápido) o las listas completas. */
+/** Cuenta de la reserva (con descuento porcentual, pagos acumulados y estado de pago separado). */
 export function folio(r: Reservation, src: FolioSource) {
-  const lodging = nights(r) * r.rate;
+  const baseLodging = r.baseTotal ?? nights(r) * r.rate;
+  const discountPct = Math.max(0, Math.min(100, Number(r.discountPct) || 0));
+  const discountAmount =
+    r.discountAmount !== undefined
+      ? Math.max(0, Math.min(baseLodging, r.discountAmount))
+      : Math.round(baseLodging * (discountPct / 100));
+  const lodging = Math.max(0, baseLodging - discountAmount);
   const charges =
     "chargesByRes" in src
       ? (src.chargesByRes.get(r.id) ?? [])
@@ -496,14 +685,23 @@ export function folio(r: Reservation, src: FolioSource) {
   let paid = 0;
   for (const p of payments) paid += p.amount;
   const total = lodging + extras;
+  const balance = total - paid;
+  const paidPct = total > 0 ? Math.min(100, Math.max(0, Math.round((paid / total) * 100))) : 100;
+  const paymentStatus: PaymentStatus =
+    balance < 0 ? "a_favor" : balance === 0 && total > 0 ? "pagado" : paid > 0 ? "parcial" : "pendiente";
   return {
+    baseLodging,
+    discountPct,
+    discountAmount,
     lodging,
     charges,
     payments,
     extras,
     paid,
     total,
-    balance: total - paid,
+    balance,
+    paidPct,
+    paymentStatus,
   };
 }
 

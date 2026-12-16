@@ -14,6 +14,7 @@ export type Perm =
   | "menus"
   | "whatsapp"
   | "facturacion"
+  | "gastos"
   | "finanzas"
   | "automatizaciones"
   | "administradores"
@@ -36,7 +37,16 @@ export interface Staff {
   demoPassword?: string;
 }
 
-export type RoomType = "Simple" | "Doble" | "Triple" | "Suite" | "Familiar";
+export type TariffCategory = "Doble" | "Triple" | "Cuádruple" | "Quíntuple" | "Departamento";
+export type RoomType = TariffCategory | "Simple" | "Suite" | "Familiar";
+export type Season = "alta" | "baja";
+export type SeasonMode = "auto" | "manual";
+
+export interface TariffConfig {
+  mode: SeasonMode;
+  manualSeason: Season;
+  rates: Record<TariffCategory, { baja: number; alta: number }>;
+}
 
 export interface Room {
   id: string;
@@ -60,6 +70,14 @@ export interface Guest {
   notes?: string;
   tags?: string[]; // VIP, Frecuente, Empresa, etc.
   company?: string;
+  // Información fiscal y comercial (opcional)
+  cuit?: string;
+  razonSocial?: string;
+  domicilioFiscal?: string;
+  // Información vehicular (opcional)
+  patente?: string;
+  vehiculoMarca?: string;
+  vehiculoModelo?: string;
   birthday?: string; // YYYY-MM-DD
   preferences?: string;
   blacklisted?: boolean;
@@ -83,7 +101,11 @@ export interface Reservation {
   checkOut: string; // YYYY-MM-DD (egreso 10:00 h)
   pax: number;
   status: ReservationStatus;
-  rate: number; // tarifa por noche acordada
+  rate: number; // tarifa por noche acordada (o promedio si cruza temporadas)
+  baseTotal?: number; // importe original de alojamiento antes de descuento
+  discountPct?: number; // descuento porcentual variable (0-100)
+  discountAmount?: number; // importe descontado
+  seasonSummary?: string; // detalle de temporada aplicada
   deposit?: number; // seña / anticipo ingresado al crear la reserva
   source: "Directo" | "Booking" | "Expedia" | "Airbnb" | "Teléfono" | "WhatsApp" | "Walk-in";
   notes?: string;
@@ -170,7 +192,36 @@ export interface Charge {
   orderId?: string;
 }
 
-export type PaymentMethod = "Efectivo" | "Tarjeta de crédito" | "Tarjeta de débito" | "Transferencia" | "Mercado Pago";
+export type PaymentMethod =
+  | "Efectivo"
+  | "Tarjeta de crédito"
+  | "Tarjeta de débito"
+  | "Transferencia"
+  | "Cheque"
+  | "Mercado Pago";
+
+export type PaymentStatus = "pendiente" | "parcial" | "pagado" | "a_favor";
+
+// ===== Gastos =====
+export type ExpenseCategory = "Servicios" | "Compras" | "Limpieza" | "Mantenimiento" | "Insumos" | "Otros";
+export type ExpenseVoucherType = "Factura A" | "Factura B" | "Factura C" | "Sin factura";
+
+export interface Expense {
+  id: string;
+  date: string; // YYYY-MM-DD
+  category: string;
+  description: string;
+  supplier?: string;
+  supplierCuit?: string;
+  amount: number;
+  voucherType: ExpenseVoucherType;
+  voucherNumber?: string;
+  paymentMethod: PaymentMethod;
+  attachmentDataUrl?: string;
+  attachmentName?: string;
+  createdAt: string;
+  createdBy: string;
+}
 
 export interface Payment {
   id: string;
@@ -196,6 +247,9 @@ export interface Invoice {
   guestName: string;
   roomNumber: string;
   lines: InvoiceLine[];
+  baseTotal?: number; // precio original antes de descuento
+  discountPct?: number;
+  discountAmount?: number;
   subtotal: number;
   tax: number;
   total: number;
@@ -300,6 +354,8 @@ export interface Settings {
   automation?: Partial<AutomationConfig>;
   permissions?: Partial<Record<Role, Perm[]>>;
   roomTypeColors?: Partial<Record<RoomType, string>>;
+  tariffs?: TariffConfig;
+  expenseCategories?: string[];
   invoiceSeq: number;
 }
 
@@ -312,6 +368,7 @@ export interface DataState {
   charges: Charge[];
   payments: Payment[];
   invoices: Invoice[];
+  expenses: Expense[];
   menuItems: MenuItem[];
   orders: Order[];
   templates: MessageTemplate[];
@@ -331,6 +388,7 @@ export const COLLECTIONS: CollectionName[] = [
   "charges",
   "payments",
   "invoices",
+  "expenses",
   "menuItems",
   "orders",
   "templates",

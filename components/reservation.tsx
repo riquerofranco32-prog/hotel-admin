@@ -7,7 +7,27 @@ import { InvoiceModal } from "./invoice";
 import { Badge, Button, Drawer, Empty, Field, Input, Modal, Select, Textarea, toast } from "./ui";
 import { CountUp, Ring } from "./viz";
 import { addDays, fmtDate, fmtDateTime, nowISO, STAY_CHECKIN_TIME, STAY_CHECKOUT_TIME, today } from "@/lib/dates";
-import { folio, isActive, money, nights, PRIORITY_CLASS, RES_STATUS_BADGE, RES_STATUS_LABEL, roomState, ROOM_STATE_CLASS, ROOM_STATE_LABEL, TASK_STATUS_LABEL, uid, VISUAL_DOT, VISUAL_LABEL, visualStatus } from "@/lib/logic";
+import {
+  calculateStayPricing,
+  folio,
+  isActive,
+  money,
+  nights,
+  PAYMENT_METHODS,
+  PAYMENT_STATUS_BADGE,
+  PAYMENT_STATUS_LABEL,
+  PRIORITY_CLASS,
+  RES_STATUS_BADGE,
+  RES_STATUS_LABEL,
+  roomState,
+  ROOM_STATE_CLASS,
+  ROOM_STATE_LABEL,
+  TASK_STATUS_LABEL,
+  uid,
+  VISUAL_DOT,
+  VISUAL_LABEL,
+  visualStatus,
+} from "@/lib/logic";
 import { overlaps } from "@/lib/dates";
 import type { Guest, Invoice, PaymentMethod, Reservation } from "@/lib/types";
 import { TaskIcon } from "./TaskIcon";
@@ -260,7 +280,6 @@ function Chip({ icon, children }: { icon: React.ReactNode; children: React.React
 }
 
 const SOURCES: Reservation["source"][] = ["Directo", "Booking", "Expedia", "Airbnb", "Teléfono", "WhatsApp", "Walk-in"];
-const DEPOSIT_METHODS: PaymentMethod[] = ["Efectivo", "Transferencia", "Tarjeta de crédito", "Tarjeta de débito", "Mercado Pago"];
 
 export function ReservationForm({
   open,
@@ -273,7 +292,10 @@ export function ReservationForm({
 }) {
   const { data, actions, me } = useApp();
   const editing = !!initial?.id && data.reservations.some((r) => r.id === initial.id);
+  const settings = data.settings[0];
   const [r, setR] = useState<Partial<Reservation>>({});
+  const [manualRate, setManualRate] = useState(false);
+  const [discountPct, setDiscountPct] = useState<string>("");
   const [deposit, setDeposit] = useState<string>("");
   const [depositMethod, setDepositMethod] = useState<PaymentMethod>("Efectivo");
   const [createdReceipt, setCreatedReceipt] = useState<{ invoice: Invoice; reservation: Reservation } | null>(null);
@@ -285,25 +307,60 @@ export function ReservationForm({
   useEffect(() => {
     if (!open) return;
     const t = today();
+    const checkIn = initial?.checkIn ?? t;
+    const checkOut = initial?.checkOut ?? addDays(checkIn, 2);
     const room = data.rooms.find((x) => x.id === initial?.roomId);
+    const priced = !editing && room ? calculateStayPricing(room, checkIn, checkOut, settings) : null;
     setR({
       status: "confirmada",
       pax: 2,
       source: "Directo",
-      checkIn: t,
-      checkOut: addDays(initial?.checkIn ?? t, 2),
-      rate: room?.rate,
+      checkIn,
+      checkOut,
+      rate: editing ? initial?.rate : priced?.effectiveRate ?? initial?.rate ?? room?.rate,
+      baseTotal: editing ? initial?.baseTotal : priced?.baseTotal,
+      seasonSummary: editing ? initial?.seasonSummary : priced?.seasonSummary,
       ...initial,
     });
+    setManualRate(editing);
+    setDiscountPct(initial?.discountPct ? String(initial.discountPct) : "");
     setDeposit(initial?.deposit ? String(initial.deposit) : "");
     setDepositMethod("Efectivo");
     setNewGuest(false);
     setG({});
     setError("");
     setGuestQuery("");
-  }, [open, initial, data.rooms]);
+  }, [open, initial, data.rooms, editing, settings]);
 
   const set = (patch: Partial<Reservation>) => setR((x) => ({ ...x, ...patch }));
+
+  const selectedRoom = useMemo(() => data.rooms.find((x) => x.id === r.roomId), [data.rooms, r.roomId]);
+  const selectedGuest = useMemo(() => data.guests.find((x) => x.id === r.guestId), [data.guests, r.guestId]);
+
+  // Cálculo automático por temporada (noche a noche) cuando es nueva reserva y el usuario no pisó la tarifa manualmente
+  const seasonalCalc = useMemo(() => {
+    if (!selectedRoom || !r.checkIn || !r.checkOut || r.checkOut <= r.checkIn) return null;
+    return calculateStayPricing(selectedRoom, r.checkIn, r.checkOut, settings);
+  }, [selectedRoom, r.checkIn, r.checkOut, settings]);
+
+  useEffect(() => {
+    if (!open || editing || manualRate || !seasonalCalc) return;
+    setR((prev) => {
+      if (
+        prev.rate === seasonalCalc.effectiveRate &&
+        prev.baseTotal === seasonalCalc.baseTotal &&
+        prev.seasonSummary === seasonalCalc.seasonSummary
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        rate: seasonalCalc.effectiveRate,
+        baseTotal: seasonalCalc.baseTotal,
+        seasonSummary: seasonalCalc.seasonSummary,
+      };
+    });
+  }, [open, editing, manualRate, seasonalCalc]);
 
   const availableRooms = useMemo(() => {
     if (!r.checkIn || !r.checkOut) return data.rooms;
@@ -318,13 +375,21 @@ export function ReservationForm({
   const guests = useMemo(
     () =>
       data.guests
-        .filter((x) => !guestQuery || x.name.toLowerCase().includes(guestQuery.toLowerCase()) || x.document?.includes(guestQuery))
+        .filter((x) => !guestQuery || x.name.toLowerCase().includes(guestQuery.toLowerCase()) || x.document?.includes(guestQuery) || x.cuit?.includes(guestQuery))
         .sort((a, b) => a.name.localeCompare(b.name)),
     [data.guests, guestQuery],
   );
 
-  const checkInTime = data.settings[0]?.checkInTime || STAY_CHECKIN_TIME;
-  const checkOutTime = data.settings[0]?.checkOutTime || STAY_CHECKOUT_TIME;
+  const checkInTime = settings?.checkInTime || STAY_CHECKIN_TIME;
+  const checkOutTime = settings?.checkOutTime || STAY_CHECKOUT_TIME;
+
+  const n = r.checkIn && r.checkOut && r.checkOut > r.checkIn ? nights({ checkIn: r.checkIn, checkOut: r.checkOut }) : 0;
+  const baseTotal = !manualRate && seasonalCalc ? seasonalCalc.baseTotal : n * (Number(r.rate) || 0);
+  const discPctNum = Math.max(0, Math.min(100, Number(discountPct) || 0));
+  const discountAmt = Math.round(baseTotal * (discPctNum / 100));
+  const totalEstadia = Math.max(0, baseTotal - discountAmt);
+  const depositNum = Math.max(0, Number(deposit) || 0);
+  const saldoEstimado = Math.max(0, totalEstadia - depositNum);
 
   async function save() {
     setError("");
@@ -337,8 +402,24 @@ export function ReservationForm({
     const err = actions.validateReservation(candidate);
     if (err) return setError(err);
     const depositAmt = Math.max(0, Number(deposit) || 0);
+    if (!editing && depositAmt > totalEstadia && !confirm(`El anticipo (${money(depositAmt)}) supera el total de la reserva (${money(totalEstadia)}). Quedará un saldo a favor de ${money(depositAmt - totalEstadia)}. ¿Confirmás?`)) {
+      return;
+    }
     if (newGuest) {
-      const guest: Guest = { id: uid("guest"), name: g.name!.trim(), phone: g.phone, email: g.email, document: g.document, createdAt: nowISO() };
+      const guest: Guest = {
+        id: uid("guest"),
+        name: g.name!.trim(),
+        phone: g.phone,
+        email: g.email,
+        document: g.document,
+        cuit: g.cuit?.trim() || undefined,
+        razonSocial: g.razonSocial?.trim() || undefined,
+        domicilioFiscal: g.domicilioFiscal?.trim() || undefined,
+        patente: g.patente?.trim().toUpperCase() || undefined,
+        vehiculoMarca: g.vehiculoMarca?.trim() || undefined,
+        vehiculoModelo: g.vehiculoModelo?.trim() || undefined,
+        createdAt: nowISO(),
+      };
       await actions.saveGuest(guest);
       guestId = guest.id;
       guestName = guest.name;
@@ -356,6 +437,10 @@ export function ReservationForm({
       pax: Number(r.pax) || 1,
       status: r.status ?? "confirmada",
       rate: Number(r.rate) || room.rate,
+      baseTotal,
+      discountPct: discPctNum > 0 ? discPctNum : undefined,
+      discountAmount: discountAmt > 0 ? discountAmt : undefined,
+      seasonSummary: !manualRate && seasonalCalc ? seasonalCalc.seasonSummary : r.seasonSummary,
       deposit: depositAmt > 0 ? depositAmt : r.deposit,
       source: r.source ?? "Directo",
       notes: r.notes,
@@ -386,11 +471,6 @@ export function ReservationForm({
     toast("Reserva actualizada ✔");
     onClose();
   }
-
-  const n = r.checkIn && r.checkOut && r.checkOut > r.checkIn ? nights({ checkIn: r.checkIn, checkOut: r.checkOut }) : 0;
-  const totalEstadia = n * (Number(r.rate) || 0);
-  const depositNum = Math.max(0, Number(deposit) || 0);
-  const saldoEstimado = Math.max(0, totalEstadia - depositNum);
 
   return (
     <>
@@ -423,24 +503,50 @@ export function ReservationForm({
           }
         >
           {newGuest ? (
-            <div className="grid gap-3 rounded-lg border border-dashed border-gray-300 bg-panel-2/50 p-3 sm:grid-cols-2">
-              <Input placeholder="Nombre y apellido *" value={g.name ?? ""} onChange={(e) => setG({ ...g, name: e.target.value })} />
-              <Input placeholder="Teléfono con código de área (ej. 5491155551234)" value={g.phone ?? ""} onChange={(e) => setG({ ...g, phone: e.target.value })} />
-              <Input placeholder="Email" value={g.email ?? ""} onChange={(e) => setG({ ...g, email: e.target.value })} />
-              <Input placeholder="DNI / Pasaporte" value={g.document ?? ""} onChange={(e) => setG({ ...g, document: e.target.value })} />
+            <div className="space-y-3 rounded-lg border border-dashed border-gray-300 bg-panel-2/50 p-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input placeholder="Nombre y apellido *" value={g.name ?? ""} onChange={(e) => setG({ ...g, name: e.target.value })} />
+                <Input placeholder="Teléfono con código de área (ej. 5491155551234)" value={g.phone ?? ""} onChange={(e) => setG({ ...g, phone: e.target.value })} />
+                <Input placeholder="Email" value={g.email ?? ""} onChange={(e) => setG({ ...g, email: e.target.value })} />
+                <Input placeholder="DNI / Pasaporte" value={g.document ?? ""} onChange={(e) => setG({ ...g, document: e.target.value })} />
+              </div>
+              <details className="rounded-lg border border-gray-200/80 bg-panel px-3 py-2 text-[13.5px]">
+                <summary className="cursor-pointer font-semibold text-gray-700">Datos fiscales y vehículo (opcional)</summary>
+                <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
+                  <Input placeholder="CUIT / CUIL" value={g.cuit ?? ""} onChange={(e) => setG({ ...g, cuit: e.target.value })} />
+                  <Input placeholder="Razón social" value={g.razonSocial ?? ""} onChange={(e) => setG({ ...g, razonSocial: e.target.value })} />
+                  <Input placeholder="Domicilio fiscal" value={g.domicilioFiscal ?? ""} onChange={(e) => setG({ ...g, domicilioFiscal: e.target.value })} />
+                  <Input placeholder="Patente (ej. AB123CD)" value={g.patente ?? ""} onChange={(e) => setG({ ...g, patente: e.target.value })} />
+                  <Input placeholder="Marca del vehículo" value={g.vehiculoMarca ?? ""} onChange={(e) => setG({ ...g, vehiculoMarca: e.target.value })} />
+                  <Input placeholder="Modelo del vehículo" value={g.vehiculoModelo ?? ""} onChange={(e) => setG({ ...g, vehiculoModelo: e.target.value })} />
+                </div>
+              </details>
             </div>
           ) : (
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input placeholder="Buscar por nombre" className="w-full sm:w-[200px] sm:shrink-0" value={guestQuery} onChange={(e) => setGuestQuery(e.target.value)} />
-              <Select value={r.guestId ?? ""} onChange={(e) => set({ guestId: e.target.value })}>
-                <option value="">Elegí el huésped</option>
-                {guests.map((x) => (
-                  <option key={x.id} value={x.id} disabled={x.blacklisted}>
-                    {x.blacklisted ? "(no aceptado) " : x.tags?.includes("VIP") ? "VIP · " : ""}
-                    {x.name} {x.document ? `· ${x.document}` : ""}
-                  </option>
-                ))}
-              </Select>
+            <div className="space-y-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input placeholder="Buscar por nombre, DNI o CUIT" className="w-full sm:w-[220px] sm:shrink-0" value={guestQuery} onChange={(e) => setGuestQuery(e.target.value)} />
+                <Select value={r.guestId ?? ""} onChange={(e) => set({ guestId: e.target.value })}>
+                  <option value="">Elegí el huésped</option>
+                  {guests.map((x) => (
+                    <option key={x.id} value={x.id} disabled={x.blacklisted}>
+                      {x.blacklisted ? "(no aceptado) " : x.tags?.includes("VIP") ? "VIP · " : ""}
+                      {x.name} {x.document ? `· ${x.document}` : ""}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              {selectedGuest && (selectedGuest.cuit || selectedGuest.razonSocial || selectedGuest.patente) && (
+                <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-panel-2/70 px-3 py-2 text-[13px] text-gray-700">
+                  {selectedGuest.razonSocial && <span><b>Razón social:</b> {selectedGuest.razonSocial}</span>}
+                  {selectedGuest.cuit && <span><b>CUIT:</b> {selectedGuest.cuit}</span>}
+                  {selectedGuest.patente && (
+                    <span>
+                      <b>Vehículo:</b> {[selectedGuest.vehiculoMarca, selectedGuest.vehiculoModelo, selectedGuest.patente].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </FormSection>
@@ -490,10 +596,61 @@ export function ReservationForm({
           </div>
         </FormSection>
 
-        <FormSection title="Precio y detalles" icon={Wallet}>
+        <FormSection
+          title="Precio y detalles"
+          icon={Wallet}
+          action={
+            seasonalCalc && (
+              <span className="flex items-center gap-2">
+                <Badge dot={false} className={seasonalCalc.altaNights > 0 ? "bg-amber-100 text-amber-800 ring-amber-200" : "bg-blue-50 text-blue-700 ring-blue-200"}>
+                  {seasonalCalc.seasonSummary}
+                </Badge>
+                {manualRate && (
+                  <button
+                    type="button"
+                    className="text-[12.5px] font-semibold text-accent hover:underline"
+                    onClick={() => {
+                      setManualRate(false);
+                      set({
+                        rate: seasonalCalc.effectiveRate,
+                        baseTotal: seasonalCalc.baseTotal,
+                        seasonSummary: seasonalCalc.seasonSummary,
+                      });
+                    }}
+                  >
+                    Aplicar tarifa vigente
+                  </button>
+                )}
+              </span>
+            )
+          }
+        >
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Precio por noche">
-              <Input type="number" min={0} value={r.rate ?? ""} onChange={(e) => set({ rate: Number(e.target.value) })} />
+            <Field label="Precio por noche" hint={!manualRate && seasonalCalc?.mixed ? `Tarifa promedio (${seasonalCalc.seasonSummary})` : undefined}>
+              <Input
+                type="number"
+                min={0}
+                value={r.rate ?? ""}
+                onChange={(e) => {
+                  setManualRate(true);
+                  set({ rate: Number(e.target.value), baseTotal: undefined });
+                }}
+              />
+            </Field>
+            <Field
+              label="Descuento (%)"
+              hint={discPctNum > 0 ? `Precio original ${money(baseTotal)} · Desc. −${money(discountAmt)}` : "Opcional: porcentaje variable (0 a 100%)"}
+            >
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                step="0.5"
+                placeholder="0"
+                value={discountPct}
+                onChange={(e) => setDiscountPct(e.target.value)}
+                className="tabular-nums"
+              />
             </Field>
             {!editing && (
               <Field label="Seña / anticipo recibido" hint={depositNum > 0 ? `Saldo pendiente: ${money(saldoEstimado)}` : "Opcional: dinero entregado al reservar"}>
@@ -513,7 +670,7 @@ export function ReservationForm({
                       className="w-full sm:w-[148px] sm:shrink-0"
                       aria-label="Medio de pago de la seña"
                     >
-                      {DEPOSIT_METHODS.map((m) => (
+                      {PAYMENT_METHODS.map((m) => (
                         <option key={m} value={m}>{m}</option>
                       ))}
                     </Select>
@@ -545,7 +702,11 @@ export function ReservationForm({
                 <div className="num mt-1 text-[24px] leading-none tabular-nums sm:text-[26px]">
                   <CountUp value={totalEstadia} format={money} duration={350} />
                 </div>
-                <div className="mt-0.5 text-[12.5px] opacity-85">Total de la estadía</div>
+                <div className="mt-0.5 text-[12.5px] opacity-90">
+                  {discPctNum > 0
+                    ? `Orig. ${money(baseTotal)} · −${discPctNum}% (−${money(discountAmt)})`
+                    : "Total final de la estadía"}
+                </div>
               </div>
               {!editing && (
                 <>
@@ -640,6 +801,11 @@ export function ReservationDrawer({ id, onClose, onEdit }: { id: string | null; 
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Badge className={`${RES_STATUS_BADGE[r.status]} !px-3 !py-1`}>{RES_STATUS_LABEL[r.status]}</Badge>
+            {showMoney && (
+              <Badge className={`${PAYMENT_STATUS_BADGE[f.paymentStatus]} !px-3 !py-1`}>
+                {PAYMENT_STATUS_LABEL[f.paymentStatus]}
+              </Badge>
+            )}
             {isActive(r) && r.status !== "checkout" && (
               <Badge className="bg-panel !px-3 !py-1 text-gray-700 ring-gray-200" dot={false}>
                 <span aria-hidden className={`mr-0.5 h-2 w-2 shrink-0 rounded-full ${VISUAL_DOT[vs]}`} /> {VISUAL_LABEL[vs]}
@@ -725,7 +891,10 @@ export function ReservationDrawer({ id, onClose, onEdit }: { id: string | null; 
           <section>
             <h4 className="label-mono mb-2 text-[12.5px] font-medium text-gray-600">Cuenta</h4>
             <div className="overflow-hidden rounded-xl border border-gray-200/80 bg-panel text-[15px] shadow-card">
-              <Row label={`Alojamiento (${nights(r)} × ${money(r.rate)})`} value={money(f.lodging)} />
+              <Row label={`Alojamiento (${nights(r)} noches${r.seasonSummary ? ` · ${r.seasonSummary}` : ""})`} value={money(f.baseLodging)} />
+              {f.discountAmount > 0 && (
+                <Row label={`Descuento (${f.discountPct}%)`} value={`− ${money(f.discountAmount)}`} tone="text-green-700" />
+              )}
               <Row label={`Consumos (${f.charges.length})`} value={money(f.extras)} />
               <Row label="Pagado" value={`− ${money(f.paid)}`} />
               <div className="flex items-center gap-4 border-b border-gray-200/70 px-4 py-3">

@@ -60,6 +60,7 @@ function windowedQuery(db: ReturnType<typeof fb>["db"], col: CollectionName) {
       return query(ref, where("dueDate", ">=", day(90)));
     case "charges":
     case "payments":
+    case "expenses":
       return query(ref, where("date", ">=", day(400)));
     case "invoices":
       return query(ref, where("issuedAt", ">=", day(400)));

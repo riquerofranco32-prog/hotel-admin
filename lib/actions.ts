@@ -8,6 +8,7 @@ import type {
   Charge,
   CollectionName,
   DataState,
+  Expense,
   Guest,
   Invoice,
   MenuItem,
@@ -327,16 +328,59 @@ export function makeActions(db: Adapter, get: () => DataState, me: () => Staff |
       await db.set("payments", id, { ...p, id, createdBy: by() });
       await log("Registró pago", `payments/${id}`, `$${p.amount} · ${p.method}`);
     },
+    async addPayments(list: Omit<Payment, "id" | "createdBy">[]) {
+      const valid = list.filter((p) => p.amount > 0);
+      for (const p of valid) {
+        const id = uid("pay");
+        await db.set("payments", id, { ...p, id, createdBy: by() });
+      }
+      if (valid.length) {
+        const sum = valid.reduce((s, p) => s + p.amount, 0);
+        const detail = valid.map((p) => `${p.method} $${p.amount}`).join(" + ");
+        await log("Registró pago combinado", `payments`, `$${sum} (${detail})`);
+      }
+    },
     async removePayment(p: Payment) {
       await db.remove("payments", p.id);
       await log("Anuló pago", `payments/${p.id}`, `$${p.amount}`);
+    },
+    // ---------------- Gastos ----------------
+    async addExpense(e: Omit<Expense, "id" | "createdAt" | "createdBy">) {
+      const id = uid("exp");
+      await db.set("expenses", id, { ...e, id, createdAt: nowISO(), createdBy: by() });
+      await log("Registró gasto", `expenses/${id}`, `${e.category} · ${e.description} · $${e.amount} (${e.voucherType})`);
+      return id;
+    },
+    async saveExpense(e: Expense) {
+      await db.set("expenses", e.id, e);
+      await log("Actualizó gasto", `expenses/${e.id}`, `${e.category} · $${e.amount}`);
+    },
+    async deleteExpense(e: Expense) {
+      await db.remove("expenses", e.id);
+      await log("Eliminó gasto", `expenses/${e.id}`, `${e.description} · $${e.amount}`);
     },
     async issueInvoice(r: Reservation, opts?: { initialPayment?: number }): Promise<Invoice> {
       const d = get();
       const settings = d.settings[0];
       const f = folio(r, d);
+      const n = nights(r);
       const lines = [
-        { description: `Alojamiento Habitación ${roomNum(r.roomId)} (${r.checkIn} → ${r.checkOut})`, qty: nights(r), unit: r.rate, total: f.lodging },
+        {
+          description: `Alojamiento Habitación ${roomNum(r.roomId)} (${r.checkIn} → ${r.checkOut})${r.seasonSummary ? ` · ${r.seasonSummary}` : ""}`,
+          qty: n,
+          unit: Math.round(f.baseLodging / n),
+          total: f.baseLodging,
+        },
+        ...(f.discountAmount > 0
+          ? [
+              {
+                description: `Descuento aplicado (${f.discountPct}%)`,
+                qty: 1,
+                unit: -f.discountAmount,
+                total: -f.discountAmount,
+              },
+            ]
+          : []),
         ...f.charges.map((c) => ({ description: c.description, qty: 1, unit: c.amount, total: c.amount })),
       ];
       const total = f.total;
@@ -352,6 +396,9 @@ export function makeActions(db: Adapter, get: () => DataState, me: () => Staff |
         guestName: r.guestName,
         roomNumber: roomNum(r.roomId),
         lines,
+        baseTotal: f.baseLodging + f.extras,
+        discountPct: f.discountPct || undefined,
+        discountAmount: f.discountAmount || undefined,
         subtotal,
         tax: total - subtotal,
         total,

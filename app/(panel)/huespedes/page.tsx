@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { Suspense, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Ban, Award, Building2, Cake, ChevronRight, CreditCard, Crown, Mail, MessageCircle, Pencil, Phone, Plus, Medal, Repeat, Search, Star, StickyNote, Trophy, Users } from "lucide-react";
+import { Ban, Award, Building2, Cake, Car, ChevronRight, CreditCard, Crown, FileText, Mail, MapPin, MessageCircle, Pencil, Phone, Plus, Medal, Repeat, Search, Star, StickyNote, Trophy, Users } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { GradAvatar, PulseChip, ReservationForm } from "@/components/reservation";
 import { Sparkline } from "@/components/viz";
@@ -154,7 +154,7 @@ function Huespedes() {
   const list = useMemo(() => {
     const out = data.guests.filter((g) => {
       const mm = metrics.get(g.id)!;
-      if (q && ![g.name, g.email, g.phone, g.document, g.company].some((x) => x?.toLowerCase().includes(q))) return false;
+      if (q && ![g.name, g.email, g.phone, g.document, g.company, g.cuit, g.razonSocial, g.patente].some((x) => x?.toLowerCase().includes(q))) return false;
       return segMatch(g, mm, seg, month);
     });
     return out.sort((a, b) => {
@@ -393,6 +393,34 @@ function Huespedes() {
             <Field label="Cumpleaños">
               <Input type="date" value={edit.birthday ?? ""} onChange={(e) => setEdit({ ...edit, birthday: e.target.value })} />
             </Field>
+            <div className="border-t border-gray-200/70 pt-3 sm:col-span-2">
+              <div className="label-mono mb-2.5 text-[12px] font-semibold text-gray-600">Información fiscal y comercial (opcional)</div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="CUIT / CUIL">
+                  <Input value={edit.cuit ?? ""} onChange={(e) => setEdit({ ...edit, cuit: e.target.value })} placeholder="Ej: 20-31456789-2" />
+                </Field>
+                <Field label="Razón social">
+                  <Input value={edit.razonSocial ?? ""} onChange={(e) => setEdit({ ...edit, razonSocial: e.target.value })} placeholder="Ej: Techsur S.A." />
+                </Field>
+                <Field label="Domicilio fiscal o comercial" className="sm:col-span-2">
+                  <Input value={edit.domicilioFiscal ?? ""} onChange={(e) => setEdit({ ...edit, domicilioFiscal: e.target.value })} placeholder="Calle, número, ciudad" />
+                </Field>
+              </div>
+            </div>
+            <div className="border-t border-gray-200/70 pt-3 sm:col-span-2">
+              <div className="label-mono mb-2.5 text-[12px] font-semibold text-gray-600">Información vehicular (opcional)</div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Número de patente">
+                  <Input value={edit.patente ?? ""} onChange={(e) => setEdit({ ...edit, patente: e.target.value.toUpperCase() })} placeholder="AB123CD" />
+                </Field>
+                <Field label="Marca del vehículo">
+                  <Input value={edit.vehiculoMarca ?? ""} onChange={(e) => setEdit({ ...edit, vehiculoMarca: e.target.value })} placeholder="Ej: Toyota" />
+                </Field>
+                <Field label="Modelo del vehículo">
+                  <Input value={edit.vehiculoModelo ?? ""} onChange={(e) => setEdit({ ...edit, vehiculoModelo: e.target.value })} placeholder="Ej: Corolla" />
+                </Field>
+              </div>
+            </div>
             <div className="sm:col-span-2">
               <div className="mb-1.5 text-sm font-semibold text-gray-800">Etiquetas (para reconocerlo rápido)</div>
               <div className="flex flex-wrap gap-2">
@@ -521,6 +549,38 @@ function GuestProfile({
             ))}
           </dl>
         </section>
+
+        {(g.cuit || g.razonSocial || g.domicilioFiscal) && (
+          <section className="rounded-xl border border-gray-200/80 bg-panel-2/50 p-3.5">
+            <h4 className="label-mono mb-2.5 flex items-center gap-1.5 text-[12px] font-medium text-gray-600">
+              <FileText size={14} aria-hidden /> Información fiscal y comercial
+            </h4>
+            <dl className="space-y-1.5 text-[14px]">
+              {g.razonSocial && <div><span className="text-gray-600">Razón social:</span> <b className="text-fg">{g.razonSocial}</b></div>}
+              {g.cuit && <div><span className="text-gray-600">CUIT / CUIL:</span> <b className="tabular-nums text-fg">{g.cuit}</b></div>}
+              {g.domicilioFiscal && (
+                <div className="flex items-start gap-1.5">
+                  <MapPin size={14} className="mt-1 shrink-0 text-gray-500" aria-hidden />
+                  <span><span className="text-gray-600">Domicilio fiscal:</span> <b className="text-fg">{g.domicilioFiscal}</b></span>
+                </div>
+              )}
+            </dl>
+          </section>
+        )}
+
+        {(g.patente || g.vehiculoMarca || g.vehiculoModelo) && (
+          <section className="rounded-xl border border-gray-200/80 bg-panel-2/50 p-3.5">
+            <h4 className="label-mono mb-2 flex items-center gap-1.5 text-[12px] font-medium text-gray-600">
+              <Car size={15} aria-hidden /> Información vehicular
+            </h4>
+            <div className="flex flex-wrap items-center gap-2 text-[14.5px]">
+              {g.patente && <span className="num rounded-md border border-gray-300 bg-panel px-2.5 py-0.5 text-[16px] tracking-wider text-fg">{g.patente}</span>}
+              <span className="font-medium text-fg">
+                {[g.vehiculoMarca, g.vehiculoModelo].filter(Boolean).join(" ") || "Vehículo registrado"}
+              </span>
+            </div>
+          </section>
+        )}
 
         {g.preferences && (
           <p className="flex gap-2 rounded-lg bg-blue-50 px-3.5 py-3 leading-snug text-blue-900 ring-1 ring-inset ring-blue-200">

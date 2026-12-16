@@ -42,8 +42,8 @@ import {
   toISO,
   today,
 } from "@/lib/dates";
-import { CHARGE_LABEL, folio, isActive, money } from "@/lib/logic";
-import type { Charge, ChargeCategory, Payment, Reservation } from "@/lib/types";
+import { CHARGE_LABEL, EXPENSE_VOUCHER_TYPES, folio, isActive, money } from "@/lib/logic";
+import type { Charge, ChargeCategory, Expense, Payment, Reservation } from "@/lib/types";
 
 /** Pasa a true un instante después de aparecer: dispara las animaciones de entrada de los gráficos. */
 function useEntered() {
@@ -696,6 +696,7 @@ interface MonthSrc {
   reservations: Reservation[];
   charges: Charge[];
   payments: Payment[];
+  expenses: Expense[];
   roomCount: number;
 }
 
@@ -747,6 +748,23 @@ function calcMonth(src: MonthSrc, year: number, month: number) {
       byMethod.set(p.method, (byMethod.get(p.method) ?? 0) + p.amount);
       cobrado += p.amount;
     }
+  const gastosByCat = new Map<string, number>();
+  const gastosByVoucher = new Map<string, { count: number; total: number }>();
+  for (const vt of EXPENSE_VOUCHER_TYPES) gastosByVoucher.set(vt, { count: 0, total: 0 });
+  const gastosDaily = new Array(days).fill(0);
+  let gastos = 0;
+  for (const e of src.expenses)
+    if (e.date >= mStart && e.date < mEnd) {
+      gastos += e.amount;
+      gastosByCat.set(e.category, (gastosByCat.get(e.category) ?? 0) + e.amount);
+      const curV = gastosByVoucher.get(e.voucherType) ?? { count: 0, total: 0 };
+      gastosByVoucher.set(e.voucherType, { count: curV.count + 1, total: curV.total + e.amount });
+      const i = Math.round(
+        (parseISO(e.date).getTime() - parseISO(mStart).getTime()) / 86400000,
+      );
+      if (i >= 0 && i < days) gastosDaily[i] += e.amount;
+    }
+  const resultadoNeto = cobrado - gastos;
   const available = rooms * days;
   const occPct = (roomNights / available) * 100;
   const adr = roomNights ? lodging / roomNights : 0;
@@ -761,6 +779,20 @@ function calcMonth(src: MonthSrc, year: number, month: number) {
     lodging,
     extras,
     cobrado,
+    gastos,
+    resultadoNeto,
+    gastosDaily: gastosDaily.map((v, i) => ({
+      label: String(i + 1),
+      value: v,
+      tip: `${i + 1}/${month + 1}`,
+    })),
+    gastosByCat: [...gastosByCat.entries()]
+      .map(([label, value]) => ({ label, value }))
+      .sort((a, b) => b.value - a.value),
+    gastosByVoucher: EXPENSE_VOUCHER_TYPES.map((vt) => ({
+      label: vt,
+      ...(gastosByVoucher.get(vt) ?? { count: 0, total: 0 }),
+    })),
     resCount,
     occPct,
     adr,
@@ -805,12 +837,13 @@ export default function FinanzasPage() {
           reservations: data.reservations,
           charges: data.charges,
           payments: data.payments,
+          expenses: data.expenses ?? [],
           roomCount: data.rooms.length,
         },
         year,
         month,
       ),
-    [data.reservations, data.charges, data.payments, data.rooms.length, year, month],
+    [data.reservations, data.charges, data.payments, data.expenses, data.rooms.length, year, month],
   );
   const prev = useMemo(() => {
     const p = calcMonth(
@@ -818,13 +851,14 @@ export default function FinanzasPage() {
         reservations: data.reservations,
         charges: data.charges,
         payments: data.payments,
+        expenses: data.expenses ?? [],
         roomCount: data.rooms.length,
       },
       month === 0 ? year - 1 : year,
       month === 0 ? 11 : month - 1,
     );
-    return { sold: p.lodging + p.extras, cobrado: p.cobrado, occPct: p.occPct };
-  }, [data.reservations, data.charges, data.payments, data.rooms.length, year, month]);
+    return { sold: p.lodging + p.extras, cobrado: p.cobrado, gastos: p.gastos, resultadoNeto: p.resultadoNeto, occPct: p.occPct };
+  }, [data.reservations, data.charges, data.payments, data.expenses, data.rooms.length, year, month]);
 
   // Cobranzas de los últimos 6 meses
   const last6 = useMemo(() => {
@@ -918,7 +952,9 @@ export default function FinanzasPage() {
       ["Mes", `${MONTHS[month]} ${year}`],
       ["Ventas de hospedaje", String(Math.round(m.lodging))],
       ["Gastos extra (consumos)", String(Math.round(m.extras))],
-      ["Se cobró", String(Math.round(m.cobrado))],
+      ["Total de ingresos (cobrado)", String(Math.round(m.cobrado))],
+      ["Total de gastos (egresos)", String(Math.round(m.gastos))],
+      ["Resultado neto", String(Math.round(m.resultadoNeto))],
       ["Habitaciones ocupadas (%)", m.occPct.toFixed(1)],
       ["Precio promedio por noche", String(Math.round(m.adr))],
       ["Ingreso por habitación disponible", String(Math.round(m.revpar))],
@@ -1088,6 +1124,62 @@ export default function FinanzasPage() {
           >
             <CountUp value={receivableTotal} format={fm} />
           </Tile>
+          <Tile
+            icon={Receipt}
+            tone="red"
+            label="Total de gastos"
+            sub="egresos registrados en el mes"
+            delta={<Delta cur={m.gastos} prev={prev.gastos} />}
+          >
+            <CountUp value={m.gastos} format={fm} />
+          </Tile>
+          <Tile
+            icon={TrendingUp}
+            tone={m.resultadoNeto < 0 ? "red" : "accent"}
+            label="Resultado neto"
+            sub="ingresos cobrados menos gastos"
+          >
+            <span className={m.resultadoNeto >= 0 ? "text-green-700" : "text-red-700"}>
+              <CountUp value={m.resultadoNeto} format={fm} />
+            </span>
+          </Tile>
+        </div>
+
+        {/* Bloque consolidado de Gastos: por categoría, por período y por tipo de comprobante */}
+        <div className="grid gap-5 lg:grid-cols-3">
+          <Card
+            icon={PieChart}
+            title="Gastos por categoría"
+            actions={
+              <Link href="/gastos" className="text-[13.5px] font-semibold text-accent hover:underline">
+                Ver gastos →
+              </Link>
+            }
+          >
+            <HBars rows={m.gastosByCat} format={fm} />
+          </Card>
+          <Card icon={BarChart3} title="Gastos por período (día a día)">
+            {m.gastos > 0 ? (
+              <Bars data={m.gastosDaily} format={short} height={180} />
+            ) : (
+              <EmptyChart icon={BarChart3}>Sin gastos registrados en este mes.</EmptyChart>
+            )}
+          </Card>
+          <Card icon={Receipt} title="Comprobantes de gastos">
+            <ul className="divide-y divide-gray-200/70 p-4 sm:p-5">
+              {m.gastosByVoucher.map((v) => (
+                <li key={v.label} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                  <div>
+                    <div className="font-semibold text-fg">{v.label}</div>
+                    <div className="text-[13px] text-gray-600">
+                      {v.count} {v.count === 1 ? "comprobante" : "comprobantes"}
+                    </div>
+                  </div>
+                  <b className="num text-[18px] tabular-nums text-fg">{fm(v.total)}</b>
+                </li>
+              ))}
+            </ul>
+          </Card>
         </div>
 
         <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0">

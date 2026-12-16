@@ -25,21 +25,21 @@ service cloud.firestore {
       allow create: if signedIn() && !exists(bootstrapPath());
     }
 
-    // Personal: todos leen (para nombres/asignaciones); sólo el admin gestiona.
+    // Personal: todos leen (para nombres/asignaciones); admin y gerencia gestionan.
     // Cada uno puede actualizar su propia "última conexión".
     match /staff/{id} {
       allow read: if isStaff();
-      allow create: if isAdmin()
+      allow create: if isManager()
         || (signedIn() && id == myEmail() && !exists(bootstrapPath()) && existsAfter(bootstrapPath())
             && request.resource.data.role == 'admin');
-      allow update: if isAdmin()
+      allow update: if isManager()
         || (isStaff() && id == myEmail() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen']));
-      allow delete: if isAdmin();
+      allow delete: if isManager();
     }
 
     match /settings/{id} {
       allow read: if isStaff();
-      allow write: if isAdmin()
+      allow write: if isManager()
         || (isFront() && resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['invoiceSeq']));
     }
 
@@ -58,6 +58,12 @@ service cloud.firestore {
     // Dinero: sólo administración, gerencia y recepción
     match /payments/{id} { allow read, write: if isFront(); }
     match /invoices/{id} { allow read, write: if isFront(); }
+    // Gastos: gerencia/admin ven y gestionan todos; recepción puede cargar y consultar sólo los propios
+    match /expenses/{id} {
+      allow read: if isManager() || (hasRole(['recepcion']) && resource.data.createdBy == myEmail());
+      allow create: if isFront();
+      allow update, delete: if isManager();
+    }
     // Cargos: también el restaurante (room service se carga al folio)
     match /charges/{id}  { allow read, write: if isFood(); }
 

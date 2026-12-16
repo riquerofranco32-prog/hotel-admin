@@ -1,10 +1,11 @@
 // Datos de demostración (relativos a la fecha de hoy para que siempre se vea "vivo").
 import { addDays, today } from "./dates";
 import { checkoutTasks, buildTask } from "./automation";
-import { DEFAULT_ROOM_TYPE_COLORS, nights } from "./logic";
+import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_ROOM_TYPE_COLORS, DEFAULT_TARIFFS, nights } from "./logic";
 import type {
   Charge,
   DataState,
+  Expense,
   Guest,
   MenuItem,
   MessageTemplate,
@@ -54,6 +55,8 @@ export const DEFAULT_SETTINGS: Settings = {
   checkOutTime: "10:00",
   automation: { sabanasCadaDias: 5 },
   roomTypeColors: { ...DEFAULT_ROOM_TYPE_COLORS },
+  tariffs: DEFAULT_TARIFFS,
+  expenseCategories: [...DEFAULT_EXPENSE_CATEGORIES],
   invoiceSeq: 1,
 };
 
@@ -90,10 +93,18 @@ export function buildSeed(): DataState {
   const t = today();
   const at = (date: string, hh: number, mm = 0) => `${date}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00.000Z`;
 
-  // Habitaciones
+  // Habitaciones (categorías: Doble, Triple, Cuádruple, Quíntuple, Departamento)
   const rooms: Room[] = [];
   const typeFor = (i: number): [RoomType, number, number] =>
-    i === 12 ? ["Suite", 4, 120000] : i % 5 === 0 ? ["Familiar", 5, 95000] : i % 3 === 0 ? ["Triple", 3, 78000] : i % 2 === 0 ? ["Doble", 2, 65000] : ["Simple", 1, 48000];
+    i === 12
+      ? ["Departamento", 6, DEFAULT_TARIFFS.rates.Departamento.baja]
+      : i % 5 === 0
+        ? ["Quíntuple", 5, DEFAULT_TARIFFS.rates.Quíntuple.baja]
+        : i % 4 === 0
+          ? ["Cuádruple", 4, DEFAULT_TARIFFS.rates.Cuádruple.baja]
+          : i % 3 === 0
+            ? ["Triple", 3, DEFAULT_TARIFFS.rates.Triple.baja]
+            : ["Doble", 2, DEFAULT_TARIFFS.rates.Doble.baja];
   for (const floor of [100, 200, 300]) {
     for (let i = 0; i < 13; i++) {
       const [type, capacity, rate] = typeFor(i);
@@ -235,6 +246,15 @@ export function buildSeed(): DataState {
     }
   }
 
+  // Gastos de ejemplo
+  const expenses: Expense[] = [
+    { id: "exp_1", date: addDays(t, -2), category: "Servicios", description: "Factura de energía eléctrica", supplier: "EDEA SA", supplierCuit: "30-65885826-9", amount: 185000, voucherType: "Factura A", voucherNumber: "0001-00482910", paymentMethod: "Transferencia", createdAt: at(addDays(t, -2), 11), createdBy: "st_ger" },
+    { id: "exp_2", date: addDays(t, -1), category: "Limpieza", description: "Detergentes, lavandina y aromatizantes", supplier: "Química del Mar", supplierCuit: "30-71234567-4", amount: 46500, voucherType: "Factura B", voucherNumber: "0003-00012455", paymentMethod: "Efectivo", createdAt: at(addDays(t, -1), 14), createdBy: "st_recep1" },
+    { id: "exp_3", date: t, category: "Insumos", description: "Café, medialunas y lácteos para desayuno", supplier: "Distribuidora Costa", supplierCuit: "20-31456789-2", amount: 62000, voucherType: "Factura C", voucherNumber: "0002-00004120", paymentMethod: "Transferencia", createdAt: at(t, 9, 30), createdBy: "st_recep1" },
+    { id: "exp_4", date: addDays(t, -4), category: "Mantenimiento", description: "Repuesto válvulas aire acondicionado hab. 207", supplier: "Clima Sur", amount: 38000, voucherType: "Sin factura", paymentMethod: "Efectivo", createdAt: at(addDays(t, -4), 16), createdBy: "st_recep2" },
+    { id: "exp_5", date: addDays(t, -6), category: "Compras", description: "Juego de sábanas y toallas reposición", supplier: "Blanquería Atlántica", supplierCuit: "30-70987654-1", amount: 142000, voucherType: "Factura A", voucherNumber: "0004-00008812", paymentMethod: "Cheque", createdAt: at(addDays(t, -6), 13), createdBy: "st_ger" },
+  ];
+
   return {
     rooms,
     guests,
@@ -244,6 +264,7 @@ export function buildSeed(): DataState {
     charges,
     payments,
     invoices: [],
+    expenses,
     menuItems: MENU.map((m, i) => ({ ...m, id: `menu_${i + 1}` })),
     orders: [],
     templates: DEFAULT_TEMPLATES,

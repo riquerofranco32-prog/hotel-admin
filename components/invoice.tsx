@@ -48,8 +48,14 @@ export function InvoiceModal({
         `Estadía: ${n} ${n === 1 ? "noche" : "noches"} · ${invRes.pax} ${invRes.pax === 1 ? "persona" : "personas"}`,
       );
     }
+    if (invoice.discountAmount && invoice.discountAmount > 0 && invoice.baseTotal) {
+      lines.push(
+        `Precio original: ${money(invoice.baseTotal, cur)}`,
+        `Descuento (${invoice.discountPct ?? 0}%): -${money(invoice.discountAmount, cur)}`,
+      );
+    }
     lines.push(
-      `Total: ${money(invoice.total, cur)}`,
+      `Total final: ${money(invoice.total, cur)}`,
       `Abonado / Anticipo: ${money(paid, cur)}`,
       balance > 0 ? `Saldo pendiente: ${money(balance, cur)}` : `Saldo pendiente: ${money(0, cur)} (Pagado)`,
     );
@@ -138,6 +144,13 @@ export function InvoiceModal({
                 Hab. {invoice.roomNumber}
               </span>
             </div>
+            {guest && (guest.razonSocial || guest.cuit || guest.domicilioFiscal) && (
+              <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[13.5px] text-gray-700 print:text-neutral-700">
+                {guest.razonSocial && <span><b>Razón social:</b> {guest.razonSocial}</span>}
+                {guest.cuit && <span><b>CUIT / CUIL:</b> {guest.cuit}</span>}
+                {guest.domicilioFiscal && <span><b>Domicilio fiscal:</b> {guest.domicilioFiscal}</span>}
+              </div>
+            )}
             {invRes && (
               <div className="mt-3 grid grid-cols-1 gap-2.5 text-[13.5px] min-[440px]:grid-cols-3">
                 <div className="rounded-lg border border-gray-200/80 bg-panel px-3 py-2 print:border-neutral-300 print:bg-transparent">
@@ -194,10 +207,22 @@ export function InvoiceModal({
             </table>
           </div>
 
-          {/* Sin discriminar IVA: se muestra únicamente Total, Abonado / Anticipo y Saldo pendiente */}
-          <div className="mt-5 w-full rounded-xl border border-gray-200 bg-panel-2/50 p-4 print:border-neutral-300 print:bg-transparent sm:ml-auto sm:max-w-[320px]">
+          {/* Sin discriminar IVA: se muestra únicamente Precio original/Descuento (si aplica), Total final, Abonado y Saldo pendiente */}
+          <div className="mt-5 w-full rounded-xl border border-gray-200 bg-panel-2/50 p-4 print:border-neutral-300 print:bg-transparent sm:ml-auto sm:max-w-[340px]">
+            {invoice.discountAmount && invoice.discountAmount > 0 && invoice.baseTotal && (
+              <div className="mb-2.5 space-y-1 border-b border-gray-200 pb-2.5 text-[14px] print:border-neutral-300">
+                <div className="flex justify-between gap-4 text-gray-700 print:text-neutral-700">
+                  <span>Precio original</span>
+                  <span className="tabular-nums">{money(invoice.baseTotal, cur)}</span>
+                </div>
+                <div className="flex justify-between gap-4 text-green-700 print:text-black">
+                  <span>Descuento ({invoice.discountPct ?? 0}%)</span>
+                  <span className="font-semibold tabular-nums">− {money(invoice.discountAmount, cur)}</span>
+                </div>
+              </div>
+            )}
             <div className="flex items-baseline justify-between gap-4 font-bold">
-              <span className="text-base">Total</span>
+              <span className="text-base">Total final</span>
               <span className="num text-[24px] leading-none tabular-nums">{money(invoice.total, cur)}</span>
             </div>
             {(paid > 0 || balance > 0) && (
